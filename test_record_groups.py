@@ -37,14 +37,14 @@ class GroupTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,'尚未人工确认'):rg.export_plan(pdf,plan,path.parent)
             self.approve(plan)
             with contextlib.redirect_stdout(io.StringIO()):folder,rows=rg.export_plan(pdf,plan,path.parent)
-            self.assertEqual(rows[0]['页数'],20);self.assertEqual((folder/rows[0]['文件名']).read_bytes(),before);self.assertEqual(pdf.read_bytes(),before)
+            self.assertEqual(rows[0]['页数'],20);self.assertEqual((folder/rows[0]['相对路径']).read_bytes(),before);self.assertEqual(pdf.read_bytes(),before)
     def test_twenty_plus_fifteen_export_counts_order_and_home_fields(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp);pdf=self.pdf(root);plan=self.plan(pdf,[self.meta(0),self.meta(20,'外部尺寸与几何特性参数测定记录表','E202')]);self.approve(plan)
             with contextlib.redirect_stdout(io.StringIO()):folder,rows=rg.export_plan(pdf,plan,root/'out')
             self.assertEqual([r['页数'] for r in rows],[20,15]);self.assertEqual([r['车号'] for r in rows],['A204','E202'])
             for row,first,last in zip(rows,[1,21],[20,35]):
-                with fitz.open(str(folder/row['文件名'])) as doc:
+                with fitz.open(str(folder/row['相对路径'])) as doc:
                     self.assertEqual(len(doc),last-first+1);self.assertIn('DATA-'+str(first),doc[0].get_text());self.assertIn('DATA-'+str(last),doc[-1].get_text())
             self.assertTrue((folder/'分组导出清单.csv').is_file())
     def test_manual_boundary_does_not_copy_previous_car_and_date(self):
