@@ -11,6 +11,7 @@ import fitz
 import split_experiments as app
 from location_catalog import load as load_places,resolve
 from outline_manager_backend import InstanceLock
+from vehicle_folders import vehicle_directory
 
 ROOT=Path(__file__).resolve().parent
 FIELDS=('experiment','vehicle','time_code','place','outline_no')
@@ -192,7 +193,8 @@ def export_plan(pdf,plan,work,version='V011'):
         staging.mkdir();used={};manifest=[]
         with fitz.open(str(pdf)) as source:
             for group,meta in zip(ordered,metas):
-                start,end=group_range(group,source.page_count);destination=app.unique_filename(staging,meta.filename_base+'-'+version,used)
+                start,end=group_range(group,source.page_count);vehicle_dir=vehicle_directory(staging,meta.vehicle)
+                destination=app.unique_filename(vehicle_dir,meta.filename_base+'-'+version,used.setdefault(vehicle_dir.name,{}))
                 if start==1 and end==source.page_count:shutil.copyfile(str(pdf),str(destination))
                 else:
                     with fitz.open() as new:
@@ -200,8 +202,8 @@ def export_plan(pdf,plan,work,version='V011'):
                 with fitz.open(str(destination)) as result:
                     if result.page_count!=end-start+1:raise RuntimeError('导出页数校验失败')
                 manifest.append({'起始页':start,'结束页':end,'页数':end-start+1,'实验名称':meta.experiment,'车号':meta.vehicle,
-                    '日期':meta.time_code,'地点':meta.location_raw,'文件名':destination.name,'是否示例':'是' if meta.outline_example else '否'})
-                print(f'已合并导出第{start}～{end}页：{destination.name}',flush=True);fitz.TOOLS.store_shrink(100)
+                    '日期':meta.time_code,'地点':meta.location_raw,'文件名':destination.name,'车辆文件夹':vehicle_dir.name,'相对路径':destination.relative_to(staging).as_posix(),'是否示例':'是' if meta.outline_example else '否'})
+                print(f'已合并导出第{start}～{end}页：{destination.relative_to(staging)}',flush=True);fitz.TOOLS.store_shrink(100)
         source_matches(plan,pdf)
         with (staging/'分组导出清单.csv').open('w',encoding='utf-8-sig',newline='') as stream:
             writer=csv.DictWriter(stream,fieldnames=list(manifest[0]));writer.writeheader()
