@@ -36,7 +36,8 @@ def main():
     assert [r['车号'] for r in rows]==['A204','B101','C301','D401','E202','F601'],[(r['车号'],r['备注']) for r in rows]
     assert [r['大纲序号'] for r in rows]==[f'{n}.3' for n in range(1,7)],rows
     assert all(r['时间码']=='20260723' and r['试验地点']=='河北官厅' for r in rows),rows
-    cmd_split(args);assert len(list((app/'out').glob('*.pdf')))==6
+    cmd_split(args);assert len(list((app/'out').rglob('*.pdf')))==6
+    assert {p.parent.name for p in (app/'out').rglob('*.pdf')}=={car+'车' for car in 'ABCDEF'}
     print('PORTABLE_SMOKE_REPORT='+json.dumps({'python':sys.version,'executable':sys.executable,'prefix':sys.prefix,
         'pymupdf':fitz.VersionBind,'device':paddle.device.get_device(),'gui':'passed','real_printed_scan_ocr':'passed','pages':6,
         'network':'blocked_by_windows_firewall'},ensure_ascii=False),flush=True)
