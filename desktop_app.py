@@ -20,7 +20,7 @@ class DesktopApp:
         root.protocol('WM_DELETE_WINDOW',self.close)
         frame=ttk.Frame(root,padding=20);frame.pack(fill='both',expand=True)
         ttk.Label(frame,text='试验记录智能归档工具',font=('Microsoft YaHei UI',19,'bold')).pack(anchor='w')
-        ttk.Label(frame,text='本地OCR · 分车大纲 · 先核对后导出 · 运行无需联网').pack(anchor='w',pady=(6,16))
+        ttk.Label(frame,text='本地OCR · 分车辆文件夹 · 多页归档 · 运行无需联网').pack(anchor='w',pady=(6,16))
         buttons=ttk.Frame(frame);buttons.pack(fill='x')
         self.outline_button=ttk.Button(buttons,text='① 管理车辆大纲',command=self.outlines);self.outline_button.pack(side='left',padx=4)
         self.group_button=ttk.Button(buttons,text='多页记录归档（续表）',command=self.groups);self.group_button.pack(side='left',padx=4)
