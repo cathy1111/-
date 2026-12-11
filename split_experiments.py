@@ -897,6 +897,7 @@ def split_pdf(
     out_dir.mkdir(parents=True, exist_ok=True)
     groups = group_contiguous(metas) if merge_contiguous else [(m, [m.page_index]) for m in metas]
     import uuid
+    from vehicle_folders import vehicle_directory
     from outline_manager_backend import InstanceLock
     lock=InstanceLock(out_dir/'.export.lock')
     if not lock.acquire():raise RuntimeError('另一个导出任务正在写入此目录，请等待完成')
@@ -905,7 +906,8 @@ def split_pdf(
         with fitz.open(pdf_path) as src:
             for meta,pages in groups:
                 refresh_filename(meta)
-                dest=unique_filename(out_dir,f'{meta.filename_base}-{version}',used)
+                vehicle_dir=vehicle_directory(out_dir,meta.vehicle)
+                dest=unique_filename(vehicle_dir,f'{meta.filename_base}-{version}',used.setdefault(vehicle_dir.name,{}))
                 temp=out_dir/(uuid.uuid4().hex+'.part')
                 try:
                     with fitz.open() as new_doc:
@@ -915,7 +917,7 @@ def split_pdf(
                 finally:
                     if temp.exists():temp.unlink()
                 written.append(dest)
-                print(f'  -> {dest.name}  (页 '+', '.join(str(p+1) for p in pages)+')',flush=True)
+                print(f'  -> {dest.relative_to(out_dir)}  (页 '+', '.join(str(p+1) for p in pages)+')',flush=True)
                 if len(written)%20==0:fitz.TOOLS.store_shrink(100)
     finally:lock.release()
 
