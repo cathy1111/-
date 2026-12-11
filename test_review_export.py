@@ -82,7 +82,7 @@ class ReviewTests(unittest.TestCase):
             args=argparse.Namespace(input=str(src),out=str(out),version='V011',rescan=False,top_ratio=.4,max_pages=None)
             with patch.object(app,'scan_pdf',side_effect=AssertionError('OCR must not run during reviewed export')):
                 self.assertEqual(app.cmd_split(args),0)
-            files=list(out.glob('*.pdf'));self.assertEqual(len(files),1)
+            files=list(out.rglob('*.pdf'));self.assertEqual(len(files),1)
             self.assertEqual(files[0].name,'A车配重明细表-A204-20260723-河北官厅-V011.pdf')
             loaded=app.load_preview_csv(out/'preview.csv')[0]
             self.assertEqual(loaded.vehicle_raw,'204')
