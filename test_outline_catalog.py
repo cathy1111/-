@@ -94,7 +94,7 @@ class OutlineTests(unittest.TestCase):
             args.rescan=False
             with patch.object(app,'scan_pdf',side_effect=AssertionError('Do not rerun OCR during reviewed export')):
                 app.cmd_split(args)
-            expected=out/'3.2.1-加速性能试验记录表-A204-20260723-河北官厅-V011.pdf'
+            expected=out/'A车'/'3.2.1-加速性能试验记录表-A204-20260723-河北官厅-V011.pdf'
             self.assertTrue(expected.exists())
             with fitz.open(expected) as doc:self.assertEqual(len(doc),1)
             cat.path.write_text('changed',encoding='utf-8')
