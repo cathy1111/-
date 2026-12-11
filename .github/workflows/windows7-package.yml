@@ -1,13 +1,13 @@
-name: Verify archiving places and thousand-page workflow
+name: Verify multi-page record grouping and offline archiving
 on:
   push:
-    branches: [fix/archiving-scale-locations]
-    paths: ['.github/workflows/windows7-package.yml', 'packaging/build_win7.py', 'packaging/smoke_win7.py', 'packaging/requirements-win7.txt', 'legacy_ocr.py', 'win7_diagnostics.py', 'outline_migration.py', 'test_outline_migration.py', 'desktop_app.py', 'packaging/WIN7*.md', 'split_experiments.py', 'location_catalog.py', 'locations.csv', 'scan_checkpoint.py', 'test_large_scan.py', 'packaging/SCALE_LOCATION_FIX.md']
+    branches: [feature/multipage-records]
+    paths: ['.github/workflows/windows7-package.yml', 'packaging/build_win7.py', 'packaging/smoke_win7.py', 'packaging/requirements-win7.txt', 'legacy_ocr.py', 'win7_diagnostics.py', 'outline_migration.py', 'test_outline_migration.py', 'desktop_app.py', 'packaging/WIN7*.md', 'split_experiments.py', 'location_catalog.py', 'locations.csv', 'scan_checkpoint.py', 'test_large_scan.py', 'packaging/SCALE_LOCATION_FIX.md', 'record_groups.py', 'record_group_window.py', 'multipage_demo.py', 'test_record_groups.py', 'packaging/smoke_record_groups.py', 'packaging/MULTIPAGE_GUIDE.md']
   workflow_dispatch:
 permissions:
   contents: write
 concurrency:
-  group: trial-records-archiving-fix
+  group: trial-records-multipage
   cancel-in-progress: true
 jobs:
   build:
@@ -16,7 +16,7 @@ jobs:
     env:
       PYTHONUTF8: '1'
       PYTHONIOENCODING: utf-8
-      RELEASE_TAG: v1.6.2-win7-trial-${{ github.run_id }}-${{ github.run_attempt }}
+      RELEASE_TAG: v1.6.3-win7-trial-${{ github.run_id }}-${{ github.run_attempt }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -62,6 +62,8 @@ jobs:
           }
           try {
             & $python packaging/smoke_win7.py $target
+            if ($LASTEXITCODE -ne 0) { throw 'Original offline OCR test failed' }
+            & $python packaging/smoke_record_groups.py $target
             $code=$LASTEXITCODE
           } finally {
             0..2 | ForEach-Object { Remove-NetFirewallRule -DisplayName "Win7TrialSmoke$_" -ErrorAction SilentlyContinue }
@@ -86,5 +88,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create $env:RELEASE_TAG dist/TrialRecords-Win7-SP1-x64-Portable-Trial.zip dist/SHA256SUMS-Win7.txt --target '${{ github.sha }}' --prerelease --title 'V1.6.2 Archiving Fix - Windows7 SP1 x64 - Compatibility Trial' --notes-file packaging/SCALE_LOCATION_FIX.md
+          gh release create $env:RELEASE_TAG dist/TrialRecords-Win7-SP1-x64-Portable-Trial.zip dist/SHA256SUMS-Win7.txt --target '${{ github.sha }}' --prerelease --title 'V1.6.3 Multipage Records - Windows7 SP1 x64 - Compatibility Trial' --notes-file packaging/MULTIPAGE_GUIDE.md
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
