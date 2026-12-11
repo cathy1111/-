@@ -83,7 +83,7 @@ class MultiVehicleTests(unittest.TestCase):
             self.assertEqual([r['大纲车辆'] for r in rows],list('ABCDEF'))
             self.assertEqual([r['大纲序号'] for r in rows],[f'{i}.3' for i in range(1,7)])
             with patch.object(app,'scan_pdf',side_effect=AssertionError('Do not OCR on reviewed export')):app.cmd_split(args)
-            pdfs=list(out.glob('*.pdf'));self.assertEqual(len(pdfs),6)
+            pdfs=list(out.rglob('*.pdf'));self.assertEqual(len(pdfs),6)
             for i,car in enumerate(cars,1):
                 self.assertTrue(any(p.name.startswith(f'示例-{i}.3-') and car in p.name for p in pdfs))
             loaded=app.load_preview_csv(out/'preview.csv')
