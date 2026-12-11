@@ -18,7 +18,7 @@ MODES={'整个PDF只有一个科目（保留全部页）':'whole','PDF含多个�
 class RecordGroupWindow:
     def __init__(self,root):
         self.root=root;self.pdf=None;self.page=0;self.page_count=0;self.plan=None;self.plan_path=None;self.current=None;self.loading=False;self.busy=False;self.dirty=False;self.pending_save=None;self.result_folder=None;self.events=queue.Queue()
-        root.title('多页试验记录归档 V1.6.3');root.geometry(f'{min(1280,root.winfo_screenwidth()-40)}x{min(850,root.winfo_screenheight()-80)}');root.minsize(980,620);root.protocol('WM_DELETE_WINDOW',self.close)
+        root.title('多页试验记录归档 V1.6.4');root.geometry(f'{min(1280,root.winfo_screenwidth()-40)}x{min(850,root.winfo_screenheight()-80)}');root.minsize(980,620);root.protocol('WM_DELETE_WINDOW',self.close)
         top=ttk.Frame(root,padding=10);top.pack(fill='x')
         self.controls=[]
         def button(parent,text,command):
@@ -223,7 +223,7 @@ class RecordGroupWindow:
                         if task=='prepare':
                             try:self.load_project(self.ready_path)
                             except Exception as exc:messagebox.showerror('载入分组失败',str(exc))
-                        else:self.status.set('已完成合并导出，请打开导出目录查看PDF及页码清单。')
+                        else:self.status.set('已完成合并导出，各车PDF已分文件夹存放；请打开导出目录。')
                     else:self.status.set('已暂停，可再次识别继续。' if code==2 else '处理失败，请查看下方错误；原PDF未修改。')
         except queue.Empty:pass
         self.root.after(100,self.poll)
@@ -243,7 +243,7 @@ def main():
     if not lock.acquire():
         if os.name=='nt':
             import ctypes
-            window=ctypes.windll.user32.FindWindowW(None,'多页试验记录归档 V1.6.3')
+            window=ctypes.windll.user32.FindWindowW(None,'多页试验记录归档 V1.6.4')
             if window:ctypes.windll.user32.ShowWindow(window,9);ctypes.windll.user32.SetForegroundWindow(window)
         return 0
     try:
