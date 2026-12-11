@@ -30,11 +30,13 @@ try:
     assert all(g['confirmed'] for g in ui.plan['groups']),ui.plan['groups'];plan=ui.plan;root.destroy()
     folder,rows=rg.export_plan(mixed,plan,plan_path.parent)
     assert [r['页数'] for r in rows]==[20,15]
+    assert [r['车辆文件夹'] for r in rows]==['A车','E车']
+    assert (folder/'A车').is_dir() and (folder/'E车').is_dir()
     assert all(r['文件名'].startswith('示例-') for r in rows)
     import fitz
     with fitz.open(str(mixed)) as original:
         for row in rows:
-            with fitz.open(str(folder/row['文件名'])) as part:
+            with fitz.open(str(folder/row['相对路径'])) as part:
                 assert len(part)==row['页数']
                 for index in [0,len(part)-1]:
                     a=part[index].get_pixmap();b=original[row['起始页']-1+index].get_pixmap();assert a.samples==b.samples
@@ -42,9 +44,9 @@ try:
     assert len(single['page_metadata'])==1
     rg.confirm_group(single,0);folder,rows=rg.export_plan(whole,single,path.parent)
     assert rows[0]['页数']==20
-    assert (folder/rows[0]['文件名']).read_bytes()==whole.read_bytes()
+    assert (folder/rows[0]['相对路径']).read_bytes()==whole.read_bytes()
     report={'status':'PASS','actual_scanned_mixed_pages':35,'exported_page_counts':[20,15],'whole_pdf_pages':20,'whole_mode_ocr_pages':1,
-        'gui_confirmation':'PASS','page_order_and_original_preservation':'PASS','network':'Python and OCR engine outbound blocked','win7_real_machine_test':'NOT PERFORMED'}
+        'vehicle_subfolders':'A车/E车 checked','gui_confirmation':'PASS','page_order_and_original_preservation':'PASS','network':'Python and OCR engine outbound blocked','win7_real_machine_test':'NOT PERFORMED'}
     (app/'MULTIPAGE_TEST_REPORT.json').write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding='utf-8');print('MULTIPAGE_SCANNED_OCR_AND_GUI='+json.dumps(report),flush=True)
 finally:get_ocr().close()
 for name in ['out','outlines','logs','examples/multi_vehicle']:
