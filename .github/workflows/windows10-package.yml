@@ -1,0 +1,90 @@
+name: Windows10 PP-OCRv5 offline place-check portable
+on:
+  push:
+    branches: [feature/win10-place-check]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: trial-records-win10-v5
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 40
+    env:
+      PYTHONUTF8: '1'
+      PYTHONIOENCODING: utf-8
+      RELEASE_TAG: v1.6.6-win10-trial-${{ github.run_id }}-${{ github.run_attempt }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.10.11'
+          architecture: x64
+      - name: Install clean modern CPU environment
+        shell: pwsh
+        run: |
+          python -m venv .win10-env
+          & .win10-env/Scripts/python.exe -m pip install pip==24.3.1 setuptools==75.6.0 wheel==0.45.1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & .win10-env/Scripts/python.exe -m pip install -r packaging/requirements-win10.txt
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Test archive and place-check rules
+        shell: pwsh
+        run: |
+          & .win10-env/Scripts/python.exe -m unittest discover -p 'test_*.py' -q
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Bundle runtime and checksum-verified PP-OCRv5 models
+        shell: pwsh
+        run: |
+          & .win10-env/Scripts/python.exe packaging/build_win10.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Verify relocated OCR and GUI with outbound blocked
+        shell: pwsh
+        run: |
+          $source=Join-Path $PWD 'dist\TrialRecords-Win10'
+          $target=Join-Path $PWD 'relocated\TrialRecords-Win10'
+          New-Item -ItemType Directory -Force (Split-Path $target) | Out-Null
+          Move-Item $source $target
+          $python=Join-Path $target 'runtime\python.exe'
+          $pythonw=Join-Path $target 'runtime\pythonw.exe'
+          Set-NetFirewallProfile -Profile Domain,Public,Private -Enabled True
+          $i=0
+          foreach ($exe in @($python,$pythonw)) {
+            New-NetFirewallRule -DisplayName "Win10V5Smoke$i" -Direction Outbound -Program $exe -Action Block -Profile Any | Out-Null
+            $i++
+          }
+          try {
+            & $python "$target\win10_diagnostics.py"
+            if ($LASTEXITCODE -ne 0) { throw 'Modern startup check failed' }
+            & $python packaging/smoke_win10.py $target
+            if ($LASTEXITCODE -ne 0) { throw 'Modern offline six-car OCR test failed' }
+            & $python packaging/smoke_record_groups.py $target
+            if ($LASTEXITCODE -ne 0) { throw 'Modern multipage OCR test failed' }
+          } finally {
+            0..1 | ForEach-Object { Remove-NetFirewallRule -DisplayName "Win10V5Smoke$_" -ErrorAction SilentlyContinue }
+            Move-Item $target $source
+          }
+      - name: Create complete offline portable ZIP
+        shell: pwsh
+        run: |
+          & .win10-env/Scripts/python.exe packaging/build_win10.py --package-only
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TrialRecords-Win10-PP-OCRv5-Portable
+          path: |
+            dist/TrialRecords-Win10-x64-Portable.zip
+            dist/SHA256SUMS-Win10.txt
+          compression-level: 0
+          if-no-files-found: error
+      - name: Publish tested portable trial
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create $env:RELEASE_TAG dist/TrialRecords-Win10-x64-Portable.zip dist/SHA256SUMS-Win10.txt --target '${{ github.sha }}' --prerelease --title 'V1.6.6 Windows10 PP-OCRv5 and offline place checking' --notes-file packaging/WIN10_GUIDE.md
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
