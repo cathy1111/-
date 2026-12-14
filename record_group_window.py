@@ -25,7 +25,7 @@ class RecordGroupWindow:
             widget=ttk.Button(parent,text=text,command=command);widget.pack(side='left',padx=3);self.controls.append(widget);return widget
         button(top,'选择原始PDF',self.pick_pdf);button(top,'打开20＋15页示例',self.demo)
         self.mode=tk.StringVar();self.mode_box=ttk.Combobox(top,textvariable=self.mode,values=list(MODES),state='readonly',width=35);self.mode_box.pack(side='left',padx=5)
-        button(top,'识别首页/生成或继续分组',lambda:self.prepare(False));button(top,'重新生成建议',lambda:self.prepare(True))
+        button(top,'识别首页/生成或继续分组',lambda:self.prepare(False));button(top,'重新生成建议',lambda:self.prepare(True));button(top,'地点校验/词典',self.place_check)
         self.pdf_label=ttk.Label(root,text='先选择PDF，再明确选择“整份”或“多个科目”模式。',wraplength=1150);self.pdf_label.pack(anchor='w',padx=12)
         ttk.Label(root,text='分组建议不能代替人工判断。可直接导出建议分组，也可先手动核对；所有分组必须完整覆盖原PDF；不会把续页无条件归给上一科目。',wraplength=1150).pack(anchor='w',padx=12,pady=3)
         content=ttk.Frame(root,padding=8);content.pack(fill='both',expand=True)
@@ -56,6 +56,33 @@ class RecordGroupWindow:
         ttk.Button(logbar,text='展开完整日志',command=self.show_log).pack(side='left')
         ttk.Button(logbar,text='复制全部日志',command=self.copy_log).pack(side='left')
         self.log=tk.Text(root,height=5,state='disabled',wrap='word');self.log.pack(fill='x',padx=10,pady=(0,8));root.after(100,self.poll)
+    def place_check(self):
+        from location_catalog import analyze,remember_place
+        window=tk.Toplevel(self.root);window.title('离线地点合理性检查与纠错词典');window.geometry('740x470')
+        ttk.Label(window,text='本地行政区划与自定义场地校验；查不到不等于境外。候选不会自动替换。',wraplength=700).pack(pady=8)
+        raw=tk.StringVar(value=self.vars['place'].get());ttk.Label(window,text='待检查地点').pack(anchor='w');ttk.Entry(window,textvariable=raw,width=70).pack(fill='x',padx=10)
+        status=tk.StringVar();ttk.Label(window,textvariable=status,wraplength=700).pack(fill='x',padx=10,pady=8)
+        choices=tk.Listbox(window,height=5);choices.pack(fill='both',expand=True,padx=10)
+        standard=tk.StringVar();ttk.Label(window,text='核实后的标准地点（可手填或双击候选）').pack(anchor='w');ttk.Entry(window,textvariable=standard).pack(fill='x',padx=10)
+        def check():
+            try:
+                report=analyze(raw.get());status.set(report['status']+'：'+report['note']);choices.delete(0,'end')
+                for candidate in report['candidates']:choices.insert('end',candidate)
+                standard.set(report['value'] if report['status']!='待核对' else '')
+            except Exception as exc:messagebox.showerror('地点检查失败',str(exc),parent=window)
+        choices.bind('<Double-Button-1>',lambda event:standard.set(choices.get(choices.curselection()[0])) if choices.curselection() else None)
+        def apply():
+            if self.busy:messagebox.showinfo('正在处理','请等待当前任务结束后修改。',parent=window);return
+            if not standard.get().strip():return
+            self.vars['place'].set(standard.get().strip());window.destroy()
+        def remember():
+            try:remember_place(standard.get(),raw.get());status.set('已保存本机地点词典；下次完整误读值命中时自动纠错。');check()
+            except Exception as exc:messagebox.showerror('词典保存失败',str(exc),parent=window)
+        bar=ttk.Frame(window);bar.pack(fill='x',pady=10)
+        ttk.Button(bar,text='检查并显示候选',command=check).pack(side='left',padx=5)
+        ttk.Button(bar,text='应用到当前组',command=apply).pack(side='left',padx=5)
+        ttk.Button(bar,text='记住已核实地点/本次误读',command=remember).pack(side='left',padx=5)
+        check()
     def copy_log(self):
         self.root.clipboard_clear();self.root.clipboard_append(self.log.get('1.0','end-1c'))
     def show_log(self):
