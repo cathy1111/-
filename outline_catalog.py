@@ -82,7 +82,7 @@ def normalized_name(value):
     value=unicodedata.normalize('NFKC',str(value)).strip().upper()
     # Strip only record-document suffixes, not performance terms such as test,
     # measurement, load state or speed that can distinguish outline subjects.
-    value=re.sub(r'(?:原始数据记录表|原始记录表|记录表)$','',value)
+    value=re.sub(r'(?:原始数据记录表|原始记录表|项目记录表|记录表)$','',value)
     value=re.sub(r'试验$','',value)
     return re.sub(r'[^A-Z0-9\u4e00-\u9fff]','',value)
 
