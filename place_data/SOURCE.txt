@@ -1,0 +1,4 @@
+Administrative-divisions-of-China
+Source: https://github.com/modood/Administrative-divisions-of-China/blob/master/dist/pca-code.json
+Blob SHA: 59c90cffe5dfc277af9a4ab4765a7cbfc8afab3f
+Snapshot retrieved 2026-12-14. Administrative names only, incomplete for sites and current changes. Not a boundary or sovereignty determination.
