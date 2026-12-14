@@ -18,7 +18,7 @@ MODES={'整个PDF只有一个科目（保留全部页）':'whole','PDF含多个�
 class RecordGroupWindow:
     def __init__(self,root):
         self.root=root;self.pdf=None;self.page=0;self.page_count=0;self.plan=None;self.plan_path=None;self.current=None;self.loading=False;self.busy=False;self.dirty=False;self.pending_save=None;self.result_folder=None;self.events=queue.Queue()
-        root.title('多页试验记录归档 V1.6.4');root.geometry(f'{min(1280,root.winfo_screenwidth()-40)}x{min(850,root.winfo_screenheight()-80)}');root.minsize(980,620);root.protocol('WM_DELETE_WINDOW',self.close)
+        root.title('多页试验记录归档 V1.6.5');root.geometry(f'{min(1280,root.winfo_screenwidth()-40)}x{min(850,root.winfo_screenheight()-80)}');root.minsize(980,620);root.protocol('WM_DELETE_WINDOW',self.close)
         top=ttk.Frame(root,padding=10);top.pack(fill='x')
         self.controls=[]
         def button(parent,text,command):
@@ -27,7 +27,7 @@ class RecordGroupWindow:
         self.mode=tk.StringVar();self.mode_box=ttk.Combobox(top,textvariable=self.mode,values=list(MODES),state='readonly',width=35);self.mode_box.pack(side='left',padx=5)
         button(top,'识别首页/生成或继续分组',lambda:self.prepare(False));button(top,'重新生成建议',lambda:self.prepare(True))
         self.pdf_label=ttk.Label(root,text='先选择PDF，再明确选择“整份”或“多个科目”模式。',wraplength=1150);self.pdf_label.pack(anchor='w',padx=12)
-        ttk.Label(root,text='分组建议不能代替人工判断。只有已确认、且完整覆盖原PDF的分组才允许导出；不会把续页无条件归给上一科目。',wraplength=1150).pack(anchor='w',padx=12,pady=3)
+        ttk.Label(root,text='分组建议不能代替人工判断。可直接导出建议分组，也可先手动核对；所有分组必须完整覆盖原PDF；不会把续页无条件归给上一科目。',wraplength=1150).pack(anchor='w',padx=12,pady=3)
         content=ttk.Frame(root,padding=8);content.pack(fill='both',expand=True)
         left=ttk.Frame(content);left.pack(side='left',fill='both',expand=True)
         nav=ttk.Frame(left);nav.pack(fill='x')
@@ -48,9 +48,21 @@ class RecordGroupWindow:
         self.note=tk.StringVar(value='点击分组可查看首页和末页。');ttk.Label(right,textvariable=self.note,wraplength=430).pack(anchor='w')
         bottom=ttk.Frame(root,padding=10);bottom.pack(fill='x')
         self.pause_button=ttk.Button(bottom,text='暂停识别',command=self.pause,state='disabled');self.pause_button.pack(side='left',padx=3)
-        button(bottom,'导出所有已确认分组',self.export);ttk.Button(bottom,text='打开导出目录',command=self.open_results).pack(side='left',padx=3)
-        self.status=tk.StringVar(value='未确认的分组不能导出。');ttk.Label(bottom,textvariable=self.status,wraplength=760).pack(side='left',padx=8)
-        self.log=tk.Text(root,height=3,state='disabled');self.log.pack(fill='x',padx=10,pady=(0,8));root.after(100,self.poll)
+        self.require_confirmation=tk.BooleanVar(value=False)
+        ttk.Checkbutton(bottom,text='仅允许已确认分组导出',variable=self.require_confirmation).pack(side='left')
+        button(bottom,'导出PDF（可免确认）',self.export);ttk.Button(bottom,text='打开导出目录',command=self.open_results).pack(side='left',padx=3)
+        self.status=tk.StringVar(value='默认可免逐组确认导出；未核对项会记入清单。');ttk.Label(bottom,textvariable=self.status,wraplength=760).pack(side='left',padx=8)
+        logbar=ttk.Frame(root);logbar.pack(fill='x',padx=10)
+        ttk.Button(logbar,text='展开完整日志',command=self.show_log).pack(side='left')
+        ttk.Button(logbar,text='复制全部日志',command=self.copy_log).pack(side='left')
+        self.log=tk.Text(root,height=5,state='disabled',wrap='word');self.log.pack(fill='x',padx=10,pady=(0,8));root.after(100,self.poll)
+    def copy_log(self):
+        self.root.clipboard_clear();self.root.clipboard_append(self.log.get('1.0','end-1c'))
+    def show_log(self):
+        from tkinter.scrolledtext import ScrolledText
+        window=tk.Toplevel(self.root);window.title('完整处理日志');window.geometry('1000x600')
+        text=ScrolledText(window,wrap='word');text.pack(fill='both',expand=True);text.insert('1.0',self.log.get('1.0','end-1c'));text.configure(state='disabled')
+        ttk.Button(window,text='复制全部日志',command=self.copy_log).pack()
     def open_file(self,path):
         if os.name=='nt':os.startfile(str(path))
         else:subprocess.Popen(['xdg-open',str(path)])
@@ -183,13 +195,17 @@ class RecordGroupWindow:
             if (self.plan_path.parent/'grouping-in-progress.json').exists():raise ValueError('识别尚未完成，请继续识别；不能导出旧分组')
             if backend.refresh_catalog(self.plan):
                 self.dirty=True;self.save_draft();self.refresh();raise ValueError(self.plan['notice'])
-            backend.validate_ranges(self.plan);backend.source_matches(self.plan,self.pdf)
+            backend.validate_ranges(self.plan,confirmed=self.require_confirmation.get());backend.source_matches(self.plan,self.pdf)
         except Exception as exc:messagebox.showwarning('不能导出',str(exc));return
         if not self.save_draft():return
-        args=[worker_interpreter(),str(ROOT/'record_groups.py'),'export','--input',str(self.pdf),'--plan',str(self.plan_path),'--version','V011'];self.run(args,'export')
+        folder=filedialog.askdirectory(title='选择PDF导出位置（可选择D盘文件夹）',initialdir=str(self.plan_path.parent))
+        if not folder:return
+        args=[worker_interpreter(),str(ROOT/'record_groups.py'),'export','--input',str(self.pdf),'--plan',str(self.plan_path),'--version','V011','--output',folder]
+        if not self.require_confirmation.get():args+=['--allow-unconfirmed']
+        self.run(args,'export')
     def run(self,args,kind):
         self.active_work=None
-        self.busy=True;self.task_kind=kind;self.status.set('正在识别/处理，请等待；建议分组生成后仍需确认。')
+        self.busy=True;self.task_kind=kind;self.status.set('正在识别/处理，请等待；可直接导出或手动核对建议分组。')
         for widget in self.controls+self.entries:widget.configure(state='disabled')
         self.mode_box.configure(state='disabled');self.pause_button.configure(state='disabled')
         def worker():
@@ -243,7 +259,7 @@ def main():
     if not lock.acquire():
         if os.name=='nt':
             import ctypes
-            window=ctypes.windll.user32.FindWindowW(None,'多页试验记录归档 V1.6.4')
+            window=ctypes.windll.user32.FindWindowW(None,'多页试验记录归档 V1.6.5')
             if window:ctypes.windll.user32.ShowWindow(window,9);ctypes.windll.user32.SetForegroundWindow(window)
         return 0
     try:
