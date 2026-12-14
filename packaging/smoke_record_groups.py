@@ -22,6 +22,12 @@ try:
     assert [g['vehicle'] for g in plan['groups']]==['A204','E202'],plan['groups']
     assert [g['time_code'] for g in plan['groups']]==['20260723','20260724'],plan['groups']
     assert not any(g['confirmed'] for g in plan['groups'])
+    # Real scanned sample must export without individual approvals, even if directory rename is denied.
+    with patch.object(Path,'rename',side_effect=PermissionError(5,'simulated directory rename denied')):
+        fast_folder,fast_rows=rg.export_plan(mixed,plan,app/'out/fast-mode',require_confirmation=False)
+    assert [r['页数'] for r in fast_rows]==[20,15]
+    assert all(r['人工确认']=='否' for r in fast_rows)
+    assert json.loads((fast_folder/'导出状态.json').read_text(encoding='utf-8'))['status']=='complete'
     errors=[];root=tk.Tk();root.withdraw();root.report_callback_exception=lambda typ,value,tb:errors.append(str(value))
     ui=RecordGroupWindow(root);ui.set_pdf(mixed);ui.load_project(plan_path);root.update()
     with patch('record_group_window.messagebox.showwarning',side_effect=lambda *a:errors.append(str(a))),patch('record_group_window.messagebox.showerror',side_effect=lambda *a:errors.append(str(a))):
