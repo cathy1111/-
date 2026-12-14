@@ -14,7 +14,9 @@ def hash_file(path):
 def encode(value):return json.dumps(value,ensure_ascii=False,sort_keys=True,separators=(',',':')).encode('utf-8')
 
 def identity(pdf,ratio,root):
-    root=Path(root);files=['scan_checkpoint.py','split_experiments.py','legacy_ocr.py','field_rules.json','locations.csv','location_catalog.py','recognition_aliases.py','vehicle_aliases.csv','legacy_engine.json']
+    root=Path(root);files=['scan_checkpoint.py','split_experiments.py','legacy_ocr.py','field_rules.json','locations.csv','location_catalog.py','recognition_aliases.py','vehicle_aliases.csv','modern_ocr.py','modern_engine.json','place_data/china_admin.json','legacy_engine.json']
+    modern=root/'modern_engine.json'
+    if modern.is_file():files += list(json.loads(modern.read_text(encoding='utf-8'))['models'].values())
     config=root/'legacy_engine.json'
     if config.is_file():
         spec=json.loads(config.read_text(encoding='utf-8'));exe=root/spec['executable'];files.append(str(exe))
