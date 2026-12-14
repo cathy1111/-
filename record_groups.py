@@ -82,6 +82,14 @@ def load_plan(path,pdf=None):
     plan=json.loads(Path(path).read_text(encoding='utf-8'))
     if plan.get('schema')!=1 or plan.get('mode') not in ['whole','mixed'] or not isinstance(plan.get('groups'),list):raise ValueError('分组文件格式无效')
     source_matches(plan,pdf or plan['pdf_path']);refresh_catalog(plan)
+    from recognition_aliases import correct_vehicle
+    for group in plan['groups']:
+        if group.get('confirmed'):continue
+        vehicle,note=correct_vehicle(group.get('vehicle',''))
+        place,place_note=resolve(group.get('place',''),load_places())
+        if vehicle!=group.get('vehicle') or place!=group.get('place'):
+            group['vehicle']=vehicle;group['place']=place;group['outline_no']=''
+            group['source_note']=';'.join(filter(None,[group.get('source_note',''),note,place_note]))
     return plan
 
 def prepare(pdf,output,mode,reuse=True):
@@ -107,7 +115,7 @@ def prepare(pdf,output,mode,reuse=True):
         if app.pdf_identity(pdf)!=source:raise ValueError('识别期间原PDF已改变，请重新生成')
         plan={'schema':1,'mode':mode,'source':source,'pdf_path':str(pdf),'groups':groups,
             'catalog_signature':catalog_signature(catalog),'page_metadata':{str(m.page_index+1):asdict(m) for m in metas},
-            'notice':'候选分界可能漏掉同名试验或误把续表当首页。请核对每组起止页；未确认不能导出。'}
+            'notice':'候选分界可能漏掉同名试验或误把续表当首页。请核对每组起止页；可免逐组确认导出，未确认的分组边界与字段请按需核对。'}
         if path.exists():shutil.copy2(path,work/'groups.previous.json')
         atomic_json(path,plan);marker.unlink();return path
     finally:lock.release()
@@ -137,12 +145,15 @@ def validate_ranges(plan,confirmed=True):
     if expected!=count+1:raise ValueError(f'原PDF共有{count}页，末尾仍有页面未分组')
     return ordered
 
-def meta_for_group(group,catalog):
+def meta_for_group(group,catalog,allow_incomplete=False):
     experiment=str(group.get('experiment','')).strip();vehicle=app.parse_vehicle_value(str(group.get('vehicle','')))
     date=app.normalized_date_value(str(group.get('time_code','')));place=app.parse_place_value(str(group.get('place','')))
-    if not experiment or experiment=='未知' or not vehicle or not date or not place:raise ValueError('请核对并补齐本组首页的科目、车号、有效日期和地点；不能默默套用上一组信息')
+    if not allow_incomplete and (not experiment or experiment=='未知' or not vehicle or not date or not place):raise ValueError('请核对并补齐本组首页的科目、车号、有效日期和地点；不能默默套用上一组信息')
     place,_=resolve(place,load_places());start=integer(group['start'])
-    meta=app.PageMeta(page_index=start-1,experiment=experiment,vehicle=vehicle,time_raw=app.display_time(date[:4],date[4:6],date[6:]),time_code=date,
+    if allow_incomplete:
+        experiment=experiment or '未知科目'
+    date=date or ''
+    meta=app.PageMeta(page_index=start-1,experiment=experiment,vehicle=vehicle,time_raw=app.display_time(date[:4],date[4:6],date[6:]) if date else '',time_code=date,
         location_raw=place,group_key='|'.join([experiment,vehicle,date,place]),filename_base='',note=group.get('source_note',''))
     if isinstance(catalog,app.vehicle_catalogs.VehicleBank):
         app.vehicle_catalogs.apply_bank([meta],catalog);_,selected=catalog.select(vehicle)
@@ -182,15 +193,15 @@ def merge_next(plan,index):
     if b+1!=c:raise ValueError('只有相邻且不重叠的分组可以合并')
     first['end']=d;first['confirmed']=False;first['reason']='人工合并后，请重新确认范围和首页信息';del groups[index+1]
 
-def export_plan(pdf,plan,work,version='V011'):
+def export_plan(pdf,plan,work,version='V011',require_confirmation=True):
     pdf=Path(pdf).resolve();work=Path(work).resolve();source_matches(plan,pdf)
     if catalog_signature(app.active_outline())!=plan.get('catalog_signature'):raise ValueError('大纲库已变化，请重新载入分组、核对后确认')
-    ordered=validate_ranges(plan);catalog=app.active_outline();metas=[meta_for_group(g,catalog) for g in ordered];version=app.normalize_version(version)
+    ordered=validate_ranges(plan,confirmed=require_confirmation);catalog=app.active_outline();metas=[meta_for_group(g,catalog,allow_incomplete=not require_confirmation) for g in ordered];version=app.normalize_version(version)
     work.mkdir(parents=True,exist_ok=True);lock=InstanceLock(work/'.export.lock')
     if not lock.acquire():raise RuntimeError('此PDF已有导出任务正在执行')
-    stamp=datetime.now().strftime('%Y%m%d_%H%M%S')+'_'+uuid.uuid4().hex[:6];staging=work/('_未完成_'+stamp);final=work/('导出_'+stamp)
+    stamp=datetime.now().strftime('%Y%m%d_%H%M%S')+'_'+uuid.uuid4().hex[:6];final=work/('导出_'+stamp);staging=final
     try:
-        staging.mkdir();used={};manifest=[]
+        staging.mkdir();atomic_json(staging/'导出状态.json',{'status':'incomplete','message':'导出尚未完成，请勿作为正式归档结果'});used={};manifest=[]
         with fitz.open(str(pdf)) as source:
             for group,meta in zip(ordered,metas):
                 start,end=group_range(group,source.page_count);vehicle_dir=vehicle_directory(staging,meta.vehicle)
@@ -202,28 +213,31 @@ def export_plan(pdf,plan,work,version='V011'):
                 with fitz.open(str(destination)) as result:
                     if result.page_count!=end-start+1:raise RuntimeError('导出页数校验失败')
                 manifest.append({'起始页':start,'结束页':end,'页数':end-start+1,'实验名称':meta.experiment,'车号':meta.vehicle,
-                    '日期':meta.time_code,'地点':meta.location_raw,'文件名':destination.name,'车辆文件夹':vehicle_dir.name,'相对路径':destination.relative_to(staging).as_posix(),'是否示例':'是' if meta.outline_example else '否'})
-                print(f'已合并导出第{start}～{end}页：{destination.relative_to(staging)}',flush=True);fitz.TOOLS.store_shrink(100)
+                    '日期':meta.time_code,'地点':meta.location_raw,'文件名':destination.name,'车辆文件夹':vehicle_dir.name,'相对路径':destination.relative_to(staging).as_posix(),'是否示例':'是' if meta.outline_example else '否','大纲序号':meta.outline_no,'大纲候选':meta.outline_candidates,'原始首页备注':group.get('source_note',''),'人工确认':'是' if group.get('confirmed') else '否','核对提示':';'.join(filter(None,[meta.note,'未人工确认分组边界' if not group.get('confirmed') else '',meta.outline_status if not meta.outline_no else '', '字段缺失' if not all([meta.vehicle,meta.time_code,meta.location_raw]) else '']))})
+                print(f'已生成待校验PDF第{start}～{end}页：{destination.relative_to(staging)}',flush=True);fitz.TOOLS.store_shrink(100)
         source_matches(plan,pdf)
         with (staging/'分组导出清单.csv').open('w',encoding='utf-8-sig',newline='') as stream:
             writer=csv.DictWriter(stream,fieldnames=list(manifest[0]));writer.writeheader()
             for row in manifest:writer.writerow({k:("'"+v if isinstance(v,str) and v.lstrip().startswith(('=','+','-','@')) else v) for k,v in row.items()})
         atomic_json(staging/'已确认分组.json',{'source':plan['source'],'groups':ordered,'exported':manifest,'version':version,'catalog_signature':plan['catalog_signature']})
-        staging.rename(final);return final,manifest
-    except BaseException:
-        if staging.exists():shutil.rmtree(staging)
+        atomic_json(staging/'导出状态.json',{'status':'complete','files':len(manifest),'manually_confirmed':all(g.get('confirmed') for g in ordered)});print('全部PDF保存并校验完成',flush=True);return final,manifest
+    except BaseException as exc:
+        if staging.exists():
+            try:atomic_json(staging/'导出状态.json',{'status':'failed','error':str(exc),'message':'已保留生成文件；本批未完整完成，请检查，不要直接正式归档'})
+            except OSError:pass
+            print('导出未完成，已生成文件保留在：'+str(staging),flush=True)
         raise
     finally:lock.release()
 
 def main():
     parser=argparse.ArgumentParser();sub=parser.add_subparsers(dest='command',required=True)
     prepare_parser=sub.add_parser('prepare');prepare_parser.add_argument('--input',required=True);prepare_parser.add_argument('--out',required=True);prepare_parser.add_argument('--mode',choices=['whole','mixed'],required=True);prepare_parser.add_argument('--fresh',action='store_true')
-    exporter=sub.add_parser('export');exporter.add_argument('--input',required=True);exporter.add_argument('--plan',required=True);exporter.add_argument('--version',default='V011')
+    exporter=sub.add_parser('export');exporter.add_argument('--input',required=True);exporter.add_argument('--plan',required=True);exporter.add_argument('--version',default='V011');exporter.add_argument('--allow-unconfirmed',action='store_true');exporter.add_argument('--output')
     args=parser.parse_args()
     try:
         if args.command=='prepare':print('GROUP_PLAN='+str(prepare(args.input,args.out,args.mode,not args.fresh)),flush=True)
         else:
-            plan=load_plan(args.plan,args.input);folder,_=export_plan(args.input,plan,Path(args.plan).parent,args.version);print('GROUP_EXPORT='+str(folder),flush=True)
+            plan=load_plan(args.plan,args.input);folder,_=export_plan(args.input,plan,Path(args.output) if args.output else Path(args.plan).parent,args.version,require_confirmation=not args.allow_unconfirmed);print('GROUP_EXPORT='+str(folder),flush=True)
         return 0
     except InterruptedError as exc:print(str(exc),flush=True);return 2
 if __name__=='__main__':raise SystemExit(main())
