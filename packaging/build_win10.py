@@ -41,6 +41,12 @@ def build():
     runtime=payload/'runtime';base=Path(sys.base_prefix);runtime.mkdir(exist_ok=True)
     for name in ['python.exe','pythonw.exe','python3.dll','python310.dll','vcruntime140.dll','vcruntime140_1.dll','LICENSE.txt']:
         if (base/name).is_file():shutil.copy2(base/name,runtime/name)
+    # Bundle app-local redistributable CRT DLLs from the installed VS redistributables, not arbitrary System32 DLLs.
+    crt=[]
+    for prefix in [Path('C:/Program Files/Microsoft Visual Studio/2022'),Path('C:/Program Files (x86)/Microsoft Visual Studio/2022')]:
+        crt.extend(prefix.glob('*/VC/Redist/MSVC/*/x64/Microsoft.VC143.CRT'))
+    if not crt:raise RuntimeError('Visual C++ app-local redistributable directory not found on build runner')
+    for dll in sorted(crt)[-1].glob('*.dll'):shutil.copy2(dll,runtime/dll.name)
     for name in ['DLLs','tcl']:shutil.copytree(base/name,runtime/name,dirs_exist_ok=True)
     shutil.copytree(base/'Lib',runtime/'Lib',ignore=shutil.ignore_patterns('site-packages','__pycache__','test','tests'),dirs_exist_ok=True)
     shutil.copytree(Path(sysconfig.get_paths()['purelib']),runtime/'Lib/site-packages',ignore=shutil.ignore_patterns('__pycache__'),dirs_exist_ok=True)
@@ -63,7 +69,7 @@ def build():
     (payload/'Start.bat').write_bytes(script.encode('ascii'));(payload/'启动软件.bat').write_bytes(script.encode('ascii'))
     check='@echo off\r\ncd /d "%~dp0"\r\n"%~dp0runtime\\python.exe" "%~dp0win10_diagnostics.py"\r\npause\r\n';(payload/'检查运行环境.bat').write_bytes(check.encode('ascii'))
     for src in ['WIN10_GUIDE.md','SCALE_LOCATION_FIX.md','MULTIPAGE_GUIDE.md','VEHICLE_FOLDER_GUIDE.md']:shutil.copy2(ROOT/'packaging'/src,payload/src)
-    (payload/'THIRD_PARTY_NOTICES.txt').write_text('Python: PSF License, runtime/LICENSE.txt.\nRapidOCR 3.4.2: Apache-2.0. Model distribution: RapidAI/RapidOCR v3.4.0. PaddleOCR: Apache-2.0.\nInstalled package licenses retained in runtime/Lib/site-packages.\nAdministrative name data and license: place_data/SOURCE.txt and LICENSE.txt.\nNo actual trial records or real outlines included.\n',encoding='utf-8')
+    (payload/'THIRD_PARTY_NOTICES.txt').write_text('Python: PSF License, runtime/LICENSE.txt.\nRapidOCR 3.4.2: Apache-2.0. Model distribution: RapidAI/RapidOCR v3.4.0. PaddleOCR: Apache-2.0.\nMicrosoft Visual C++ runtime DLLs: app-local redistributables supplied with Visual Studio; Microsoft license applies.\nInstalled package licenses retained in runtime/Lib/site-packages.\nAdministrative name data and license: place_data/SOURCE.txt and LICENSE.txt.\nNo actual trial records or real outlines included.\n',encoding='utf-8')
     return payload
 
 def package():
