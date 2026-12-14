@@ -149,12 +149,12 @@ def meta_for_group(group,catalog,allow_incomplete=False):
     experiment=str(group.get('experiment','')).strip();vehicle=app.parse_vehicle_value(str(group.get('vehicle','')))
     date=app.normalized_date_value(str(group.get('time_code','')));place=app.parse_place_value(str(group.get('place','')))
     if not allow_incomplete and (not experiment or experiment=='未知' or not vehicle or not date or not place):raise ValueError('请核对并补齐本组首页的科目、车号、有效日期和地点；不能默默套用上一组信息')
-    place,_=resolve(place,load_places());start=integer(group['start'])
+    place,place_note=resolve(place,load_places());start=integer(group['start'])
     if allow_incomplete:
         experiment=experiment or '未知科目'
     date=date or ''
     meta=app.PageMeta(page_index=start-1,experiment=experiment,vehicle=vehicle,time_raw=app.display_time(date[:4],date[4:6],date[6:]) if date else '',time_code=date,
-        location_raw=place,group_key='|'.join([experiment,vehicle,date,place]),filename_base='',note=group.get('source_note',''))
+        location_raw=place,group_key='|'.join([experiment,vehicle,date,place]),filename_base='',note=';'.join(filter(None,[group.get('source_note',''),place_note])))
     if isinstance(catalog,app.vehicle_catalogs.VehicleBank):
         app.vehicle_catalogs.apply_bank([meta],catalog);_,selected=catalog.select(vehicle)
     else:
