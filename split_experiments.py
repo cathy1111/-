@@ -645,6 +645,9 @@ def scan_one_page(page,i,top_ratio,debug_dir,confirmed_rules,place_dictionary):
         vehicle, vehicle_note = retry_vehicle(page, boxes, debug_dir, i)
     vehicle_raw, location_ocr_raw = vehicle, loc_s or legacy_place
     vehicle, loc_s, corrections = apply_confirmed_rules(experiment, vehicle, loc_s, confirmed_rules, page_fingerprint(page) if any(r.get("page_fingerprint") for r in confirmed_rules) else None)
+    from recognition_aliases import correct_vehicle
+    vehicle,alias_note=correct_vehicle(vehicle)
+    if alias_note:corrections.append(alias_note)
     from location_catalog import resolve
     loc_s,place_note=resolve(loc_s,place_dictionary)
     if place_note:corrections.append(place_note)
