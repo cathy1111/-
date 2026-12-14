@@ -52,7 +52,7 @@ try:
     assert rows[0]['页数']==20
     assert (folder/rows[0]['相对路径']).read_bytes()==whole.read_bytes()
     report={'status':'PASS','actual_scanned_mixed_pages':35,'exported_page_counts':[20,15],'whole_pdf_pages':20,'whole_mode_ocr_pages':1,
-        'vehicle_subfolders':'A车/E车 checked','gui_confirmation':'PASS','page_order_and_original_preservation':'PASS','network':'Python and OCR engine outbound blocked','win7_real_machine_test':'NOT PERFORMED'}
+        'vehicle_subfolders':'A车/E车 checked','gui_confirmation':'PASS','page_order_and_original_preservation':'PASS','network':'Python and OCR engine outbound blocked','win10_real_machine_test':'NOT PERFORMED'}
     (app/'MULTIPAGE_TEST_REPORT.json').write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding='utf-8');print('MULTIPAGE_SCANNED_OCR_AND_GUI='+json.dumps(report),flush=True)
 finally:get_ocr().close()
 for name in ['out','outlines','logs','examples/multi_vehicle']:
