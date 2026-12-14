@@ -11,7 +11,7 @@ from pathlib import Path
 ROOT=Path(__file__).resolve().parent.parent
 ENGINE_URL='https://github.com/hiroi-sora/RapidOCR-json/releases/download/v0.2.0/RapidOCR-json_v0.2.0.7z'
 ENGINE_SHA='7ad9b283d03436c6cd0296723188699299cb4e5cf9140b410c59543aa5793c40'
-FILES=['desktop_app.py','outline_manager.py','outline_manager_backend.py','split_experiments.py','outline_catalog.py','vehicle_outlines.py','full_outline_pdf.py','demo_vehicle_data.py','field_rules.json','location_catalog.py','locations.csv','scan_checkpoint.py','legacy_ocr.py','win7_diagnostics.py','record_groups.py','record_group_window.py','multipage_demo.py','vehicle_folders.py']
+FILES=['desktop_app.py','outline_manager.py','outline_manager_backend.py','split_experiments.py','outline_catalog.py','vehicle_outlines.py','full_outline_pdf.py','demo_vehicle_data.py','field_rules.json','location_catalog.py','locations.csv','scan_checkpoint.py','legacy_ocr.py','win7_diagnostics.py','record_groups.py','record_group_window.py','multipage_demo.py','vehicle_folders.py','recognition_aliases.py','vehicle_aliases.csv']
 
 def digest(path):
     h=hashlib.sha256()
@@ -26,7 +26,7 @@ def build():
     for name in ['desktop_app.py','outline_manager.py']:
         p=payload/name;s=p.read_text(encoding='utf-8')
         if name=='desktop_app.py':
-            s=s.replace("VERSION='1.6.0'","VERSION='1.6.4-Win7 Trial'")
+            s=s.replace("VERSION='1.6.0'","VERSION='1.6.5-Win7 Trial'")
             s=s.replace("logging.basicConfig(filename=str(ROOT/'logs/desktop_app.log'),encoding='utf-8',level=logging.INFO)","logging.basicConfig(handlers=[logging.FileHandler(str(ROOT/'logs/desktop_app.log'),encoding='utf-8')],level=logging.INFO)")
         else:
             s=s.replace("logging.basicConfig(filename=str(ROOT/'logs'/'outline_manager.log'),level=logging.INFO,encoding='utf-8',format='%(asctime)s %(levelname)s %(message)s')","logging.basicConfig(handlers=[logging.FileHandler(str(ROOT/'logs'/'outline_manager.log'),encoding='utf-8')],level=logging.INFO,format='%(asctime)s %(levelname)s %(message)s')")
@@ -34,7 +34,7 @@ def build():
     p=payload/'split_experiments.py';s=p.read_text(encoding='utf-8');anchor='    global _OCR\n'
     assert s.count(anchor)==1
     s=s.replace(anchor,anchor+"    if (Path(__file__).resolve().parent/'legacy_engine.json').is_file():\n        if _OCR is None:\n            from legacy_ocr import LegacyOCR\n            _OCR=LegacyOCR()\n        return _OCR\n",1)
-    s=s.replace('PROGRAM_VERSION = "1.6.2"','PROGRAM_VERSION = "1.6.4-Win7 Trial"');p.write_text(s,encoding='utf-8')
+    s=s.replace('PROGRAM_VERSION = "1.6.2"','PROGRAM_VERSION = "1.6.5-Win7 Trial"');p.write_text(s,encoding='utf-8')
     runtime=payload/'runtime';base=Path(sys.base_prefix);runtime.mkdir(exist_ok=True)
     for name in ['python.exe','pythonw.exe','python3.dll','python38.dll','vcruntime140.dll','vcruntime140_1.dll','LICENSE.txt']:
         if (base/name).is_file():shutil.copy2(base/name,runtime/name)
