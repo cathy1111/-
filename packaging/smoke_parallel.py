@@ -11,9 +11,9 @@ def main():
     from live_export import LiveExporter
     from unittest.mock import patch
     # CI virtual hosts vary; exercise the two-worker path with a bounded test budget.
-    ps.resources=lambda:(4,6*1024**3)
+    ps.resources=lambda:(8,8*1024**3)
     with tempfile.TemporaryDirectory() as folder:
-        root=Path(folder);pdf=root/'scans.pdf';cars=['A201','A202','B201','B202','C201','D201','E202','F201'];images=[]
+        root=Path(folder);pdf=root/'scans.pdf';cars=['A201','A202','B201','B202','C201','D201','E202','F201','A203','A204','B203','B204','C202','D202','E201','F202'];images=[]
         with fitz.open() as doc:
             for i,car in enumerate(cars):
                 with fitz.open() as source:
@@ -39,13 +39,16 @@ def main():
         with (root/'work/current/preview.csv').open(encoding='utf-8-sig') as f:rows=list(csv.DictReader(f))
         assert [x['车号'] for x in rows]==cars+cars[:4],rows
         assert all(x['时间码']=='20260720' and x['试验地点']=='河北官厅' for x in rows),rows
-        outputs=list((root/'out').rglob('*.pdf'));assert len(outputs)==12,outputs
+        outputs=list((root/'out').rglob('*.pdf'));assert len(outputs)==20,outputs
         assert all(fitz.open(p).page_count==1 for p in outputs)
         report=json.loads((root/'work/current/batch-summary.json').read_text(encoding='utf-8'))
-        assert report['workers']==2 and report['ocr_unique']==8 and report['identical_page_reuse']==4,report
+        assert report['workers']==4 and report['ocr_unique']==16 and report['identical_page_reuse']==4,report
+        quality=json.loads((root/'work/current/quality-report.json').read_text(encoding='utf-8'))
+        assert quality['covered_pages']==20 and quality['duplicate_pages']==0 and quality['naming_exception_files']==0,quality
+        report['quality_report_checked']=True
         report['export_before_scan_completed']=evidence['early_export']
         cmd_auto(args)
-        assert len(list((root/'out').rglob('*.pdf')))==12,'Resume must not duplicate live exports'
+        assert len(list((root/'out').rglob('*.pdf')))==20,'Resume must not duplicate live exports'
         report['resume_without_duplicate_exports']=True
         print('REAL_OFFLINE_PARALLEL_EXPORT_PASS='+json.dumps(report),flush=True)
     shutil.rmtree(app/'__pycache__',ignore_errors=True)
