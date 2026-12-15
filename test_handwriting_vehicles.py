@@ -12,7 +12,7 @@ class HandwritingVehicleTests(unittest.TestCase):
  def test_date_formats_preserve_ambiguity_and_calendar_checks(self):
   for raw,want in [('２０２６年１１月１５日','20261115'),('2026—11—15','20261115'),('26/7/23','20260723'),('2026.7.20','20260720'),('2026723','20260723'),('2026115',''),('202611',''),('20260230',''),('2026年7月20号','20260720')]:self.assertEqual(app.normalized_date_value(raw),want,raw)
  def test_vehicle_format_does_not_invent_prefix(self):
-  for raw,want in [('Ａ ２０５','A205'),('A－205号车','A205'),('A车205','A205'),('a205号','A205'),('205','205'),('R204','R204'),('A2O5','A2O5')]:self.assertEqual(app.parse_vehicle_value(raw),want,raw)
+  for raw,want in [('Ａ ２０５','A205'),('A－205号车','A205'),('A车205','A205'),('a205号','A205'),('205','205'),('R204','R204'),('A2O5','')]:self.assertEqual(app.parse_vehicle_value(raw),want,raw)
   self.assertEqual(family_of('205'),'');self.assertEqual(family_of('R204'),'');self.assertEqual(family_of('AB205'),'')
  def test_vehicle_only_accepts_clear_unlisted_ids_without_weakening_archive_roster(self):
   policy={'enabled':True,'vehicles':['A205'],'places':['西藏山南']}
