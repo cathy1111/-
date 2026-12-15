@@ -52,6 +52,7 @@ class PageMeta:
     outline_vehicle: str = ""
     outline_source: str = ""
     place_evidence: str = ""
+    continuation_head: int = -1
 
 
 def get_ocr():
@@ -819,6 +820,7 @@ def write_preview_csv(metas: List[PageMeta], csv_path: Path, version: str) -> No
                 "大纲车辆",
                 "大纲来源",
                 "地点核对截图",
+                "归属首页(从1开始)",
             ]
         )
         for m in metas:
@@ -845,6 +847,7 @@ def write_preview_csv(metas: List[PageMeta], csv_path: Path, version: str) -> No
                     m.outline_vehicle,
                     m.outline_source,
                     m.place_evidence,
+                    m.continuation_head+1 if m.continuation_head>=0 else "",
                 ]
             )
     print(f"已写入预览: {csv_path}")
@@ -978,6 +981,7 @@ def load_preview_csv(csv_path: Path) -> List[PageMeta]:
                     outline_vehicle=row.get("大纲车辆", ""),
                     outline_source=row.get("大纲来源", ""),
                     place_evidence=row.get("地点核对截图", ""),
+                    continuation_head=int(row["归属首页(从1开始)"])-1 if row.get("归属首页(从1开始)","").strip() else -1,
                 )
             )
     return metas
@@ -1003,6 +1007,8 @@ def cmd_preview(args: argparse.Namespace) -> int:
     marker=out_dir/"preview-in-progress.json"
     marker.write_text(str(pdf),encoding="utf-8")
     metas = scan_pdf(pdf, top_ratio=args.top_ratio, max_pages=args.max_pages, debug_dir=out_dir / "vehicle_debug", resume_dir=out_dir / "scan_progress")
+    from auto_continuations import inherit_continuations
+    inherit_continuations(metas)
     catalog=active_outline(getattr(args,'outline',None))
     attach_outline(metas,catalog)
     write_preview_csv(metas, out_dir / "preview.csv", version)
@@ -1013,11 +1019,11 @@ def cmd_preview(args: argparse.Namespace) -> int:
     corrected=sum('已确认地点误读修正' in m.note for m in metas)
     pending=sum('地点未列入' in m.note or '地点待核对' in m.note for m in metas)
     print(f'地点自动纠正{corrected}页，仍待核对{pending}页；请核对preview.csv的地点、原始地点及备注列。',flush=True)
-    groups = [(m, [m.page_index]) for m in metas]
+    groups = group_contiguous(metas)
     print(f"\n预计拆成 {len(groups)} 个实验文件（版本 {version}）：")
     for meta, pages in groups:
         print(f"  {meta.filename_base}-{version}.pdf  ← 页 {[p+1 for p in pages]}")
-    print("\n本次只生成预览清单，不导出PDF。请核对车号、日期和地点，保存关闭CSV后运行 run_export.bat。")
+    print("\n清单已生成。自动模式会继续导出；单独预览模式可直接导出，不要求逐组确认。")
     print("命名规则：启用大纲时为 大纲序号-实验名称-完整车号-实际试验日期(YYYYMMDD)-试验地点-版本号.pdf")
     print("命令行导出方式：")
     print(
@@ -1059,6 +1065,8 @@ def cmd_split(args: argparse.Namespace) -> int:
             raise ValueError("预览清单的页码重复、为空或超出原PDF范围，请检查清单。")
     else:
         metas = scan_pdf(pdf, top_ratio=args.top_ratio, max_pages=args.max_pages, debug_dir=out_dir / "vehicle_debug", resume_dir=None if args.rescan else out_dir / "scan_progress")
+        from auto_continuations import inherit_continuations
+        inherit_continuations(metas)
         catalog=active_outline(getattr(args,'outline',None))
         attach_outline(metas,catalog)
         write_preview_csv(metas, preview_csv, version)
@@ -1066,9 +1074,18 @@ def cmd_split(args: argparse.Namespace) -> int:
         write_outline_identity(out_dir,catalog)
 
     print(f"开始写出拆分 PDF（版本 {version}）…")
-    written = split_pdf(pdf, metas, out_dir, version)
+    from auto_continuations import inherit_continuations
+    inherit_continuations(metas)
+    written = split_pdf(pdf, metas, out_dir, version,merge_contiguous=True)
     print(f"完成，共 {len(written)} 个文件 -> {out_dir}")
     return 0
+
+
+def cmd_auto(args):
+    result=cmd_preview(args)
+    if result:return result
+    args.rescan=False
+    return cmd_split(args)
 
 
 def cmd_import_outline(args):
@@ -1137,6 +1154,10 @@ def build_parser() -> argparse.ArgumentParser:
             default=None,
             help="仅处理前 N 页（调试用）",
         )
+
+    sp_auto=sub.add_parser('auto',help='自动识别、续页合并并导出，不要求核对确认')
+    add_common(sp_auto)
+    sp_auto.set_defaults(func=cmd_auto,rescan=False)
 
     sp_prev = sub.add_parser("preview", help="OCR 预览，生成 preview.csv")
     add_common(sp_prev)
