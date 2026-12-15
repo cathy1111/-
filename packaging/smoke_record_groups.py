@@ -22,6 +22,21 @@ try:
     assert [g['vehicle'] for g in plan['groups']]==['A204','E202'],plan['groups']
     assert [g['time_code'] for g in plan['groups']]==['20260723','20260724'],plan['groups']
     assert not any(g['confirmed'] for g in plan['groups'])
+    # Feed the actual scanned OCR results through the simple one-command workflow, no group window or approvals.
+    import split_experiments as core
+    from argparse import Namespace
+    raw=[core.PageMeta(**plan['page_metadata'][str(i)]) for i in range(1,36)]
+    automatic=app/'out/automatic'
+    args=Namespace(input=str(mixed),out=str(automatic),version='V011',top_ratio=.4,max_pages=None,outline=None,rescan=False)
+    with patch.object(core,'scan_pdf',return_value=raw):assert core.cmd_auto(args)==0
+    auto_files=list(automatic.rglob('*.pdf'));assert len(auto_files)==2,auto_files
+    import fitz
+    sizes=[]
+    for file in auto_files:
+        assert not file.name.startswith('示例-')
+        with fitz.open(str(file)) as doc:sizes.append(len(doc))
+    assert sorted(sizes)==[15,20],sizes
+    print('AUTOMATIC_CONTINUATIONS_SCANNED_20_15_NO_APPROVAL: PASS',flush=True)
     # Real scanned sample must export without individual approvals, even if directory rename is denied.
     with patch.object(Path,'rename',side_effect=PermissionError(5,'simulated directory rename denied')):
         fast_folder,fast_rows=rg.export_plan(mixed,plan,app/'out/fast-mode',require_confirmation=False)
@@ -38,7 +53,7 @@ try:
     assert [r['页数'] for r in rows]==[20,15]
     assert [r['车辆文件夹'] for r in rows]==['A车','E车']
     assert (folder/'A车').is_dir() and (folder/'E车').is_dir()
-    assert all(r['文件名'].startswith('示例-') for r in rows)
+    assert all(not r['文件名'].startswith('示例-') and r['是否示例']=='是' for r in rows)
     import fitz
     with fitz.open(str(mixed)) as original:
         for row in rows:
