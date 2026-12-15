@@ -77,7 +77,25 @@ def fragments(result):
 def cell_rect(page,boxes,anchor):
     import fitz
     import split_experiments as app
-    h=max(anchor.y1-anchor.y0,1);right=min(page.rect.width*2.5,anchor.x1+22*h)
+    h=max(anchor.y1-anchor.y0,1)
+    # Printed grid geometry gives a value-only cell, excluding the label itself.
+    import numpy as np
+    pix=page.get_pixmap(matrix=fitz.Matrix(2.5,2.5),alpha=False)
+    image=np.frombuffer(pix.samples,dtype=np.uint8).reshape(pix.height,pix.width,3)
+    dark=image.mean(axis=2)<160;horizontal=np.where(dark.mean(axis=1)>.30)[0]
+    above=[int(y) for y in horizontal if anchor.y0-8*h<y<anchor.y0-2]
+    below=[int(y) for y in horizontal if anchor.y1+2<y<anchor.y1+8*h]
+    if above and below:
+        top,bottom=max(above),min(below)
+        if bottom-top>8:
+            columns=np.where(dark[top+3:bottom-2].mean(axis=0)>.80)[0]
+            borders=[]
+            for x in columns:
+                if not borders or x-borders[-1]>3:borders.append(int(x))
+            right_of_label=[x for x in borders if x>anchor.x0+h*.3]
+            if len(right_of_label)>=2 and right_of_label[1]-right_of_label[0]>h:
+                return fitz.Rect((right_of_label[0]+3)/2.5,(top+3)/2.5,(right_of_label[1]-3)/2.5,(bottom-3)/2.5)&page.rect
+    right=min(page.rect.width*2.5,anchor.x1+22*h)
     for b in boxes:
         if b is not anchor and b.x0>anchor.x1 and app.ALL_FIELD_LABELS.search(app.compact_text(b.text)) and abs((b.y0+b.y1-anchor.y0-anchor.y1)/2)<=h*1.5:right=min(right,b.x0)
     return fitz.Rect(max(0,anchor.x0)/2.5,max(0,anchor.y0-h*.65)/2.5,right/2.5,min(page.rect.height,(anchor.y1+h*1.1)/2.5))&page.rect
@@ -109,8 +127,12 @@ def improve_fields(page,boxes,current,engine,debug_dir,index,kinds=None,family_o
             chosen,reason=consensus(readings)
             if tag=='gray-contrast' and chosen:break
         chosen,reason=consensus(readings)
-        if any(r['source']!='fast' and r.get('value') for r in readings):output[kind]=chosen
-        elif not existing:output[kind]=''
+        fine_values={r['value'] for r in readings if r['source']!='fast' and r.get('value') and r.get('score',0)>=.60}
+        if chosen:output[kind]=chosen
+        elif len(fine_values)>1 or (fine_values and fine_values!={existing}):output[kind]=''
+        elif existing:output[kind]=existing
+        else:output[kind]=''
+        if not chosen:notes.append(kind+'：'+reason)
         audit[kind]={'chosen':output.get(kind,''),'reason':reason,'readings':readings}
         if output.get(kind,'')!=current.get(kind,''):notes.append(kind+'：'+reason)
     if debug_dir and audit:
