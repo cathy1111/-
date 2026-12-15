@@ -53,6 +53,10 @@ class PageMeta:
     outline_source: str = ""
     place_evidence: str = ""
     continuation_head: int = -1
+    quality_status: str = ""
+    vehicle_candidates: str = ""
+    place_candidates: str = ""
+    time_ocr_raw: str = ""
 
 
 def get_ocr():
@@ -387,7 +391,9 @@ def retry_labelled_field(page, boxes, label_pattern, parse, debug_dir, page_inde
         for other in boxes:
             if other.x0>anchor.x1 and ALL_FIELD_LABELS.search(compact_text(other.text)) and abs((other.y0+other.y1)/2-center)<=h*1.3:
                 right=min(right,other.x0)
-        rect=fitz.Rect((anchor.x1+h*.1)/2.5,(anchor.y0-h*.5)/2.5,right/2.5,(anchor.y1+h*.9)/2.5)&page.rect
+        tail=label_pattern.split(compact_text(anchor.text),maxsplit=1)[-1]
+        left=anchor.x0 if tail else anchor.x1+h*.1
+        rect=fitz.Rect(left/2.5,(anchor.y0-h*.5)/2.5,right/2.5,(anchor.y1+h*.9)/2.5)&page.rect
         if rect.is_empty:continue
         image=Image.open(BytesIO(page.get_pixmap(matrix=fitz.Matrix(5,5),clip=rect,alpha=False).tobytes('png')))
         for variant in ['original','contrast']:
@@ -398,9 +404,32 @@ def retry_labelled_field(page, boxes, label_pattern, parse, debug_dir, page_inde
                 (debug_dir/f'page-{page_index+1:04d}-{tag}-{index}-{variant}.png').write_bytes(png)
             local=ocr_boxes(png)
             # Ignore mixed lines and take only a single row from the bounded cell.
-            if local and max(b.y0 for b in local)-min(b.y0 for b in local)<=max(max(b.y1-b.y0,1) for b in local):
+            if local and max(b.y0 for b in local)-min(b.y0 for b in local)<=1.8*max(max(b.y1-b.y0,1) for b in local):
                 text=''.join(b.text for b in sorted(local,key=lambda b:b.x0))
+                match=label_pattern.search(compact_text(text))
+                if match:text=compact_text(text)[match.end():]
+                text=ALL_FIELD_LABELS.split(text,maxsplit=1)[0]
                 value=parse(text)
+                if value:candidates.add(value)
+            if tag=='date' and not candidates and _OCR is not None:
+                # Recognition-only retry within the same bounded date cell; never inspect instrument expiry rows.
+                import numpy as np
+                result=get_ocr().ocr(np.array(processed.convert('RGB')),det=False,cls=True)
+                fragments=[]
+                def collect(item):
+                    if isinstance(item,(list,tuple)):
+                        if len(item)==2 and isinstance(item[0],str) and isinstance(item[1],(int,float)) and item[1]>=.6:
+                            fragments.append(item[0])
+                            text=compact_text(item[0]);match=label_pattern.search(text)
+                            if match:text=text[match.end():]
+                            value=parse(ALL_FIELD_LABELS.split(text,maxsplit=1)[0])
+                            if value:candidates.add(value)
+                        else:
+                            for child in item:collect(child)
+                collect(result)
+                combined=compact_text(''.join(fragments));match=label_pattern.search(combined)
+                if match:combined=combined[match.end():]
+                value=parse(ALL_FIELD_LABELS.split(combined,maxsplit=1)[0])
                 if value:candidates.add(value)
     return next(iter(candidates)) if len(candidates)==1 else ''
 
@@ -534,17 +563,19 @@ def load_confirmed_rules(path: Optional[Path] = None):
     return data.get("rules",[])
 
 
-def apply_confirmed_rules(experiment, vehicle, place, rules, page_fingerprint=None):
+def apply_confirmed_rules(experiment, vehicle, place, rules, page_fingerprint=None, image_fingerprint=None):
     changes=[]
     # Only a full observed error value in a matching form can trigger correction.
     # Never fuzzy-match all locations or apply one vehicle number to all forms.
     vehicle_targets=set();place_targets=set()
     for rule in rules:
-        if rule.get("page_fingerprint") and rule["page_fingerprint"] != page_fingerprint:continue
+        bound=rule.get("page_fingerprint") or rule.get("page_image_sha256")
+        matched=(bool(rule.get("page_fingerprint")) and rule["page_fingerprint"]==page_fingerprint) or (bool(rule.get("page_image_sha256")) and rule["page_image_sha256"]==image_fingerprint)
+        if bound and not matched:continue
         if compact_text(rule["experiment_contains"]) not in compact_text(experiment):continue
         # Exact image identity allows reuse of this page's human-confirmed fields,
         # including fields the OCR still cannot read. Never use this for another page.
-        confirmed=rule.get("confirmed_fields",{}) if rule.get("page_fingerprint") else {}
+        confirmed=rule.get("confirmed_fields",{}) if matched else {}
         if confirmed.get("vehicle"):vehicle_targets.add(confirmed["vehicle"])
         if confirmed.get("place"):place_targets.add(confirmed["place"])
         if vehicle in rule.get("vehicle_aliases",{}):vehicle_targets.add(rule["vehicle_aliases"][vehicle])
@@ -562,10 +593,25 @@ def apply_confirmed_rules(experiment, vehicle, place, rules, page_fingerprint=No
     return vehicle,place,changes
 
 
+
 def page_fingerprint(page):
     import hashlib
     pix=page.get_pixmap(matrix=fitz.Matrix(1,1),alpha=False)
     return hashlib.sha256(str((pix.width,pix.height)).encode()+pix.samples).hexdigest()
+
+
+def page_image_fingerprint(page):
+    """Version-independent identity for an unannotated single-image scanned page only."""
+    import hashlib
+    if page.rotation or page.first_annot is not None or page.get_drawings() or page.get_text().strip():return None
+    images=page.get_images(full=True)
+    if len(images)!=1 or images[0][1]:return None
+    xref=images[0][0];rects=page.get_image_rects(xref)
+    if len(rects)!=1:return None
+    rect=rects[0]&page.rect
+    if rect.is_empty or rect.get_area()<page.rect.get_area()*.9:return None
+    image=page.parent.extract_image(xref)
+    return hashlib.sha256(image['image']).hexdigest() if image and image.get('image') else None
 
 
 def pdf_identity(path: Path):
@@ -582,6 +628,8 @@ def write_preview_identity(pdf_path: Path, out_dir: Path):
     out_dir.mkdir(parents=True,exist_ok=True)
     path=out_dir/"preview-source.json"
     path.write_text(json.dumps(pdf_identity(pdf_path),ensure_ascii=False,indent=2),encoding='utf-8')
+    from batch_constraints import load
+    (out_dir/'preview-policy.json').write_text(json.dumps(load(),ensure_ascii=False,sort_keys=True),encoding='utf-8')
 
 
 def verify_preview_identity(pdf_path: Path, out_dir: Path):
@@ -593,6 +641,9 @@ def verify_preview_identity(pdf_path: Path, out_dir: Path):
     actual=pdf_identity(pdf_path)
     if expected!=actual:
         raise ValueError("选择的PDF与当前preview.csv不对应。请拖入生成该清单时的同一份原PDF，或重新生成预览。")
+    from batch_constraints import load
+    policy=load();policy_file=out_dir/'preview-policy.json'
+    if policy.get('enabled') and (not policy_file.is_file() or json.loads(policy_file.read_text(encoding='utf-8'))!=policy):raise ValueError('候选范围与预览不一致，请点击③重新识别；不能沿用旧范围的清单')
     return actual['pages']
 
 
@@ -645,9 +696,10 @@ def scan_one_page(page,i,top_ratio,debug_dir,confirmed_rules,place_dictionary):
         print(f"  第{i+1}页车号未确定，正在放大复识别…",flush=True)
         vehicle, vehicle_note = retry_vehicle(page, boxes, debug_dir, i)
     vehicle_raw, location_ocr_raw = vehicle, loc_s or legacy_place
-    vehicle, loc_s, corrections = apply_confirmed_rules(experiment, vehicle, loc_s, confirmed_rules, page_fingerprint(page) if any(r.get("page_fingerprint") for r in confirmed_rules) else None)
+    vehicle, loc_s, corrections = apply_confirmed_rules(experiment, vehicle, loc_s, confirmed_rules, page_fingerprint(page) if any(r.get("page_fingerprint") for r in confirmed_rules) else None, page_image_fingerprint(page) if any(r.get("page_image_sha256") for r in confirmed_rules) else None)
     from recognition_aliases import correct_vehicle
-    vehicle,alias_note=correct_vehicle(vehicle)
+    from batch_constraints import load as load_constraints
+    vehicle,alias_note=correct_vehicle(vehicle) if not load_constraints().get('enabled') else (vehicle,'')
     if alias_note:corrections.append(alias_note)
     from location_catalog import resolve
     loc_s,place_note=resolve(loc_s,place_dictionary)
@@ -675,6 +727,7 @@ def scan_one_page(page,i,top_ratio,debug_dir,confirmed_rules,place_dictionary):
         vehicle=vehicle,
         time_raw=time_disp,
         time_code=time_code,
+        time_ocr_raw=time_code,
         location_raw=loc_s,
         group_key=group_key,
         filename_base=fname,
@@ -683,6 +736,9 @@ def scan_one_page(page,i,top_ratio,debug_dir,confirmed_rules,place_dictionary):
         location_ocr_raw=location_ocr_raw,
         place_evidence=place_evidence,
     )
+    from batch_constraints import assess
+    assess(meta)
+    refresh_filename(meta)
     return meta
 
 
@@ -821,6 +877,10 @@ def write_preview_csv(metas: List[PageMeta], csv_path: Path, version: str) -> No
                 "大纲来源",
                 "地点核对截图",
                 "归属首页(从1开始)",
+                "字段校验状态",
+                "候选车号",
+                "候选地点",
+                "OCR原始时间码",
             ]
         )
         for m in metas:
@@ -848,6 +908,7 @@ def write_preview_csv(metas: List[PageMeta], csv_path: Path, version: str) -> No
                     m.outline_source,
                     m.place_evidence,
                     m.continuation_head+1 if m.continuation_head>=0 else "",
+                    m.quality_status,m.vehicle_candidates,m.place_candidates,m.time_ocr_raw,
                 ]
             )
     print(f"已写入预览: {csv_path}")
@@ -912,7 +973,8 @@ def split_pdf(
         with fitz.open(pdf_path) as src:
             for meta,pages in groups:
                 refresh_filename(meta)
-                vehicle_dir=vehicle_directory(out_dir,meta.vehicle)
+                target_root=out_dir/'待核对' if meta.quality_status in ['待核对','续页信息缺失'] else out_dir
+                vehicle_dir=vehicle_directory(target_root,meta.vehicle)
                 dest=unique_filename(vehicle_dir,f'{meta.filename_base}-{version}',used.setdefault(vehicle_dir.name,{}))
                 temp=out_dir/(uuid.uuid4().hex+'.part')
                 try:
@@ -982,6 +1044,7 @@ def load_preview_csv(csv_path: Path) -> List[PageMeta]:
                     outline_source=row.get("大纲来源", ""),
                     place_evidence=row.get("地点核对截图", ""),
                     continuation_head=int(row["归属首页(从1开始)"])-1 if row.get("归属首页(从1开始)","").strip() else -1,
+                    quality_status=row.get("字段校验状态",""),vehicle_candidates=row.get("候选车号",""),place_candidates=row.get("候选地点",""),time_ocr_raw=row.get("OCR原始时间码",""),
                 )
             )
     return metas
@@ -1000,6 +1063,7 @@ def cmd_preview(args: argparse.Namespace) -> int:
     pdf = Path(args.input).expanduser().resolve()
     out_dir = Path(args.out).expanduser().resolve()
     version = normalize_version(args.version)
+    if pdf.name.startswith("._") or "__MACOSX" in pdf.parts:raise ValueError("选到了Mac附属文件，请选择不以._开头的真实PDF")
     if not pdf.exists():
         print(f"找不到输入文件: {pdf}", file=sys.stderr)
         return 1
@@ -1036,6 +1100,7 @@ def cmd_split(args: argparse.Namespace) -> int:
     pdf = Path(args.input).expanduser().resolve()
     out_dir = Path(args.out).expanduser().resolve()
     version = normalize_version(args.version)
+    if pdf.name.startswith("._") or "__MACOSX" in pdf.parts:raise ValueError("选到了Mac附属文件，请选择不以._开头的真实PDF")
     if not pdf.exists():
         print(f"找不到输入文件: {pdf}", file=sys.stderr)
         return 1
@@ -1075,6 +1140,8 @@ def cmd_split(args: argparse.Namespace) -> int:
 
     print(f"开始写出拆分 PDF（版本 {version}）…")
     from auto_continuations import inherit_continuations
+    from batch_constraints import assess
+    for meta in metas:assess(meta)
     inherit_continuations(metas)
     written = split_pdf(pdf, metas, out_dir, version,merge_contiguous=True)
     print(f"完成，共 {len(written)} 个文件 -> {out_dir}")
