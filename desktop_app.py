@@ -27,6 +27,8 @@ class DesktopApp:
         ttk.Button(buttons,text='生成示例资料',command=lambda:self.run('demo')).pack(side='left',padx=4)
         ttk.Button(buttons,text='车号/地点范围',command=self.constraints).pack(side='left',padx=4)
         ttk.Button(buttons,text='打开输出目录',command=self.open_out).pack(side='left',padx=4)
+        ttk.Button(buttons,text='科目别名',command=self.aliases).pack(side='left',padx=4)
+        ttk.Button(buttons,text='质量报告',command=self.quality).pack(side='left',padx=4)
         ttk.Label(frame,text='自动续页规则：四项首页信息均缺失的连续页，合并到前一份完整记录；不要求手动确认。',wraplength=890).pack(anchor='w',pady=(12,0))
         ttk.Label(frame,text='② 选择原始记录PDF（自动识别单页及连续续页）').pack(anchor='w',pady=(22,5))
         row=ttk.Frame(frame);row.pack(fill='x')
@@ -39,12 +41,24 @@ class DesktopApp:
         self.pause_button=ttk.Button(actions,text='暂停识别',command=self.pause,state='disabled');self.pause_button.pack(side='left',padx=4)
         self.status=tk.StringVar(value='选择PDF后点击③；完整科目边识别边导出，当前末组等待续页判断。')
         ttk.Label(frame,textvariable=self.status,wraplength=890).pack(anchor='w',pady=5)
+        self.performance=tk.StringVar(value='运行统计：等待处理')
+        ttk.Label(frame,textvariable=self.performance,wraplength=890).pack(anchor='w')
+        self._metric_tick=0;self._run_started=None;self._elapsed=0
         self.progress=ttk.Progressbar(frame,mode='indeterminate');self.progress.pack(fill='x',pady=8)
         self.log=tk.Text(frame,height=15,wrap='word',state='disabled');self.log.pack(fill='both',expand=True)
         ttk.Label(frame,text='工作目录：'+str(ROOT)).pack(anchor='w',pady=(10,0))
         try:self.path.set(json.loads((ROOT/'desktop_state.json').read_text(encoding='utf-8')).get('pdf',''))
         except (OSError,ValueError):pass
         root.after(100,self.poll)
+    def aliases(self):
+        if self.busy:messagebox.showinfo('正在处理','请暂停并结束当前任务后维护科目别名。');return
+        from subject_aliases import show_editor
+        show_editor(self.root,ROOT)
+    def quality(self):
+        if self.busy:messagebox.showinfo('正在处理','本批完成后生成报告；已导出的文件可从输出目录查看。');return
+        path=ROOT/'work/current/output-audit.csv'
+        if not path.exists():messagebox.showinfo('尚无报告','完整处理后会自动生成报告；处理中可先打开输出目录。');return
+        self.open_file(path)
     def constraints(self):
         if self.busy:messagebox.showinfo('正在处理','请等待任务结束后修改范围。');return
         from batch_constraints import load,validate
@@ -99,6 +113,8 @@ class DesktopApp:
         args=[worker_interpreter(),str(ROOT/'split_experiments.py')]
         if mode=='demo':args+=['make-demo','--out',str(ROOT/'examples/multi_vehicle')]
         else:args+=[mode,'--input',self.path.get(),'--out',str(ROOT/'work/current'),'--export-out',str(ROOT/'out'),'--version','V011']
+        import time
+        self._run_started=time.perf_counter();self._metric_tick=0;self._elapsed=0
         self.task_mode=mode
         pending=ROOT/'work/current/pause-request'
         if pending.exists():pending.unlink()
@@ -122,11 +138,22 @@ class DesktopApp:
                     self.log.configure(state='normal');self.log.insert('end',value);self.log.see('end');self.log.configure(state='disabled');logging.info(value.rstrip())
                     if self.busy and ('已实时导出：' in value or '保留已导出：' in value):self.status.set(value.strip()+'；识别仍在继续，可打开输出目录查看。')
                 else:
+                    import time
+                    self._elapsed=time.perf_counter()-self._run_started if self._run_started is not None else 0
                     self.busy=False;self.progress.stop();self.pause_button.configure(state='disabled')
                     for button in [self.preview,self.export,self.choose,self.outline_button,self.group_button]:button.configure(state='normal')
                     code,mode=value
                     self.status.set('已暂停，已导出的PDF已保留；再次点击③可继续。' if code==2 else '处理失败，已导出的PDF保留；请查看上方错误信息。' if code else ('处理完成：PDF已自动导出，清单可选查看。' if mode in ['preview','auto'] else '处理完成，请打开输出目录或示例目录查看。'))
         except queue.Empty:pass
+        self._metric_tick+=1
+        if self._metric_tick%10==0 and self._run_started is not None:
+            import time
+            try:
+                work=ROOT/'work/current';live=json.loads((work/'live-export-status.json').read_text(encoding='utf-8'))
+                try:perf=json.loads((work/'vehicle_debug/batch-performance.json').read_text(encoding='utf-8'))
+                except (OSError,ValueError):perf={}
+                self.performance.set('并行'+str(perf.get('workers','准备中'))+'路 | 已识别'+str(live['recognized_pages'])+'页 | 已导出'+str(live['exported_pdfs'])+'份 | 当前组'+str(len(live['pending_pages']))+'页 | 用时'+str(round(time.perf_counter()-self._run_started if self.busy else self._elapsed))+'秒')
+            except (OSError,ValueError,KeyError):pass
         self.root.after(100,self.poll)
     def close(self):
         if self.busy:messagebox.showinfo('正在处理','请等当前任务完成后关闭，避免中断数据处理。');return
