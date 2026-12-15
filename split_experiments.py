@@ -745,6 +745,13 @@ def scan_one_page(page,i,top_ratio,debug_dir,confirmed_rules,place_dictionary):
 
 
 def scan_pdf(pdf_path,top_ratio=0.4,max_pages=None,debug_dir=None,resume_dir=None):
+    config=Path(__file__).resolve().parent/'selective_engine.json'
+    if not config.is_file():config=Path(__file__).resolve().parent/'legacy_engine.json'
+    if config.is_file():
+        import json
+        if json.loads(config.read_text(encoding='utf-8')).get('parallel_enabled',False):
+            from parallel_scan import scan
+            return scan(pdf_path,top_ratio,max_pages,debug_dir,resume_dir,Path(__file__).resolve().parent)
     from contextlib import ExitStack
     from dataclasses import asdict
     import time
@@ -1149,15 +1156,27 @@ def cmd_split(args: argparse.Namespace) -> int:
     inherit_continuations(metas)
     export_dir=Path(args.export_out).expanduser().resolve() if getattr(args,'export_out',None) else out_dir
     written = split_pdf(pdf, metas, export_dir, version,merge_contiguous=True)
+    args.exported_count=len(written)
     print(f"完成，共 {len(written)} 个文件 -> {export_dir}")
     return 0
 
 
 def cmd_auto(args):
+    import time,json
+    started=time.perf_counter()
     result=cmd_preview(args)
     if result:return result
     args.rescan=False
-    return cmd_split(args)
+    result=cmd_split(args)
+    if result==0:
+        folder=Path(args.out).expanduser().resolve()
+        stats=folder/'vehicle_debug/batch-performance.json'
+        summary=json.loads(stats.read_text(encoding='utf-8')) if stats.is_file() else {}
+        summary.update(total_seconds=round(time.perf_counter()-started,2),exported_pdfs=getattr(args,'exported_count',None))
+        from record_groups import atomic_json
+        atomic_json(folder/'batch-summary.json',summary)
+        print('批次完成：总用时'+str(summary['total_seconds'])+'秒；导出'+str(summary['exported_pdfs'])+'份PDF。',flush=True)
+    return result
 
 
 def cmd_import_outline(args):
