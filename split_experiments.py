@@ -832,6 +832,8 @@ def write_outline_identity(out_dir,catalog):
     import json
     if isinstance(catalog,vehicle_catalogs.VehicleBank):
         data={'active':True,'mode':'vehicle','root':str(catalog.path.resolve()),'catalogs':catalog.snapshot()}
+        from subject_aliases import fingerprint
+        data['aliases_sha256']=fingerprint(catalog.path.parent)
         (out_dir/'preview-outline.json').write_text(json.dumps(data,ensure_ascii=False,indent=2),encoding='utf-8')
         return
     data={'active':bool(catalog)}
@@ -849,6 +851,8 @@ def verify_outline_identity(out_dir,metas):
         return
     data=json.loads(path.read_text(encoding='utf-8'))
     if data.get('mode')=='vehicle':
+        from subject_aliases import fingerprint
+        if data.get('aliases_sha256','')!=fingerprint(Path(data['root']).parent):raise ValueError('科目别名已改变，请点击③重新匹配；已完成OCR可复用')
         return vehicle_catalogs.verify_bank(data,metas)
     if bool(data['active'])!=any(m.outline_active for m in metas):raise ValueError('清单的大纲模式被改变，请重新生成预览。')
     if not data['active']:return
@@ -1182,7 +1186,7 @@ def cmd_auto(args):
     finally:args._page_callback=None
     stats=folder/'vehicle_debug/batch-performance.json'
     summary=json.loads(stats.read_text(encoding='utf-8')) if stats.is_file() else {}
-    summary.update(total_seconds=round(time.perf_counter()-started,2),exported_pdfs=args.exported_count,incremental_export=True)
+    summary.update(total_seconds=round(time.perf_counter()-started,2),exported_pdfs=args.exported_count,incremental_export=True,export_seconds=round(exporter.export_seconds,2),verification_seconds=round(exporter.verification_seconds,2),quality_report=str(folder/'quality-report.json'))
     from record_groups import atomic_json
     atomic_json(folder/'batch-summary.json',summary)
     print('批次完成：总用时'+str(summary['total_seconds'])+'秒；导出'+str(args.exported_count)+'份PDF。',flush=True)
