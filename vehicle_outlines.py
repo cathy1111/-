@@ -52,7 +52,8 @@ def apply_bank(metas,bank):
         meta.outline_source=catalog.path.name if catalog else ''
         meta.outline_example=catalog.example if catalog else False
         if catalog:
-            match=catalog.match(meta.experiment)
+            from subject_aliases import match as alias_match
+            match=alias_match(bank.path.parent,meta.vehicle,meta.experiment,catalog) or catalog.match(meta.experiment)
             meta.outline_no=match.number;meta.outline_status=match.status;meta.outline_candidates=match.candidates
         else:
             meta.outline_no='';meta.outline_candidates=''
@@ -70,7 +71,8 @@ def verify_bank(data,metas):
         if not meta.outline_active:raise ValueError('清单车辆大纲模式不能改为停用，请重新预览。')
         if key!=meta.outline_vehicle:
             if key and catalog and not meta.outline_vehicle and not meta.outline_no:
-                match=catalog.match(meta.experiment)
+                from subject_aliases import match as alias_match
+                match=alias_match(current.path.parent,meta.vehicle,meta.experiment,catalog) or catalog.match(meta.experiment)
                 meta.outline_vehicle=key;meta.outline_source=catalog.path.name
                 meta.outline_example=catalog.example;meta.outline_no=match.number
                 meta.outline_status='人工核对车号后：'+match.status
