@@ -17,14 +17,21 @@ ROOT=Path(__file__).resolve().parent
 FIELDS=('experiment','vehicle','time_code','place','outline_no')
 
 def atomic_json(path,data):
+    import time,os
     path=Path(path);path.parent.mkdir(parents=True,exist_ok=True);temp=path.with_name(path.name+'.'+uuid.uuid4().hex+'.tmp')
     try:
         with temp.open('w',encoding='utf-8') as stream:
-            json.dump(data,stream,ensure_ascii=False,indent=2);stream.flush()
-            import os;os.fsync(stream.fileno())
-        temp.replace(path)
+            json.dump(data,stream,ensure_ascii=False,indent=2);stream.flush();os.fsync(stream.fileno())
+        for attempt in range(7):
+            try:
+                temp.replace(path);break
+            except OSError as exc:
+                if not isinstance(exc,PermissionError) and getattr(exc,'winerror',None) not in (5,32,33):raise
+                if attempt==6:raise
+                time.sleep(min(.02*2**attempt,.3))
     finally:
-        if temp.exists():temp.unlink()
+        try:temp.unlink()
+        except OSError:pass
 
 def catalog_signature(catalog):
     if isinstance(catalog,app.vehicle_catalogs.VehicleBank):
