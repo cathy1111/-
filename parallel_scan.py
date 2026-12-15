@@ -13,6 +13,7 @@ _DEBUG=None
 _RATIO=.4
 _RULES=None
 _PLACES=None
+_MODE="metadata"
 
 def resources():
     cores=os.cpu_count() or 1;available=0
@@ -75,8 +76,8 @@ def sources_for(doc,count,enabled=True,stats=None):
     return plan(doc,count,enabled,stats)
 
 
-def _initialize(root,threads,pdf,stat,debug,quiet,ratio=.4):
-    global _ENGINE,_PDF,_STAT,_DEBUG,_RATIO,_RULES,_PLACES
+def _initialize(root,threads,pdf,stat,debug,quiet,ratio=.4,task_mode="metadata"):
+    global _ENGINE,_PDF,_STAT,_DEBUG,_RATIO,_RULES,_PLACES,_MODE
     if quiet:
         sys.stdout=open(os.devnull,'w',encoding='utf-8');sys.stderr=sys.stdout
     root=Path(root)
@@ -89,7 +90,7 @@ def _initialize(root,threads,pdf,stat,debug,quiet,ratio=.4):
         from location_catalog import load
         app._OCR=LegacyOCR(inference_threads=threads);_ENGINE=None
         _RULES=app.load_confirmed_rules();_PLACES=load(root/'locations.csv')
-    _PDF=pdf;_STAT=stat;_DEBUG=debug;_RATIO=ratio
+    _PDF=pdf;_STAT=stat;_DEBUG=debug;_RATIO=ratio;_MODE=task_mode
 
 def _recognize(index):
     from dataclasses import asdict
@@ -99,7 +100,11 @@ def _recognize(index):
     try:
         with fitz.open(_PDF) as doc:
             debug=Path(_DEBUG) if _DEBUG else None
-            if _ENGINE is not None:meta=_ENGINE.read_metadata(doc[index],index,debug)
+            if _MODE=='vehicles':
+                from vehicle_merger import read_vehicle
+                import split_experiments as app
+                meta=read_vehicle(doc[index],index,_ENGINE if _ENGINE is not None else app.get_ocr(),debug)
+            elif _ENGINE is not None:meta=_ENGINE.read_metadata(doc[index],index,debug)
             else:
                 from split_experiments import scan_one_page
                 meta=scan_one_page(doc[index],index,_RATIO,debug,_RULES,_PLACES)
@@ -145,7 +150,7 @@ def ordered_rows(count,sources,cached,recognize,workers=1,executor_factory=None,
             for future in futures:future.cancel()
             pool.shutdown(wait=True)
 
-def scan(pdf,top_ratio,max_pages,debug_dir,resume_dir,root,on_page=None):
+def scan(pdf,top_ratio,max_pages,debug_dir,resume_dir,root,on_page=None,task_mode="metadata"):
     from scan_checkpoint import Checkpoint,identity,hash_file
     from split_experiments import PageMeta
     from contextlib import ExitStack
@@ -156,7 +161,7 @@ def scan(pdf,top_ratio,max_pages,debug_dir,resume_dir,root,on_page=None):
     stat=os.stat(pdf);stat=(stat.st_size,stat.st_mtime_ns);started=time.perf_counter()
     with ExitStack() as stack:
         doc=stack.enter_context(fitz.open(str(pdf)));count=doc.page_count if max_pages is None else min(doc.page_count,max_pages)
-        signature=identity(pdf,top_ratio,root)
+        signature=dict(identity(pdf,top_ratio,root),task_mode=task_mode)
         checkpoint=stack.enter_context(Checkpoint(resume_dir,signature)) if resume_dir else None
         cached=checkpoint.rows[:count] if checkpoint else []
         print('正在检查扫描图及恢复进度，请稍候…',flush=True)
@@ -171,15 +176,16 @@ def scan(pdf,top_ratio,max_pages,debug_dir,resume_dir,root,on_page=None):
                 pause_path.unlink();return True
             return False
         initializing=time.perf_counter()
-        if budget['workers']==1 and unique:_initialize(str(root),budget['threads'],str(pdf),stat,str(debug_dir) if debug_dir else None,False,top_ratio)
+        if budget['workers']==1 and unique:_initialize(str(root),budget['threads'],str(pdf),stat,str(debug_dir) if debug_dir else None,False,top_ratio,task_mode)
         if os.name=='nt':
             executable=Path(sys.executable).with_name('pythonw.exe')
             if executable.is_file():multiprocessing.set_executable(str(executable))
-        def factory():return ProcessPoolExecutor(max_workers=budget['workers'],mp_context=multiprocessing.get_context('spawn'),initializer=_initialize,initargs=(str(root),budget['threads'],str(pdf),stat,str(debug_dir) if debug_dir else None,True,top_ratio))
+        def factory():return ProcessPoolExecutor(max_workers=budget['workers'],mp_context=multiprocessing.get_context('spawn'),initializer=_initialize,initargs=(str(root),budget['threads'],str(pdf),stat,str(debug_dir) if debug_dir else None,True,top_ratio,task_mode))
         from record_groups import atomic_json
         def metrics(**extra):
             if debug_dir:
-                atomic_json(Path(debug_dir)/'batch-performance.json',dict(budget,pages=count,restored=len(cached),ocr_unique=unique,identical_page_reuse=count-len(cached)-unique,**planning,**extra))
+                try:atomic_json(Path(debug_dir)/'batch-performance.json',dict(budget,pages=count,restored=len(cached),ocr_unique=unique,identical_page_reuse=count-len(cached)-unique,**planning,**extra))
+                except OSError:pass
         ocr_started=time.perf_counter();task_seconds=0.0
         metrics(recognized_pages=len(cached),scan_seconds=round(ocr_started-started,2))
         planning['parent_model_initialization_seconds']=round(time.perf_counter()-initializing,3) if budget['workers']==1 else 0
