@@ -9,7 +9,7 @@ import urllib.request
 import zipfile
 from pathlib import Path
 ROOT=Path(__file__).resolve().parent.parent
-FILES=['desktop_app.py','outline_manager.py','outline_manager_backend.py','split_experiments.py','outline_catalog.py','vehicle_outlines.py','full_outline_pdf.py','demo_vehicle_data.py','field_rules.json','location_catalog.py','locations.csv','scan_checkpoint.py','win10_diagnostics.py','record_groups.py','record_group_window.py','multipage_demo.py','vehicle_folders.py','recognition_aliases.py','vehicle_aliases.csv','selective_ocr.py','field_cell_reader.py','batch_constraints.py','auto_continuations.py']
+FILES=['parallel_scan.py','desktop_app.py','outline_manager.py','outline_manager_backend.py','split_experiments.py','outline_catalog.py','vehicle_outlines.py','full_outline_pdf.py','demo_vehicle_data.py','field_rules.json','location_catalog.py','locations.csv','scan_checkpoint.py','win10_diagnostics.py','record_groups.py','record_group_window.py','multipage_demo.py','vehicle_folders.py','recognition_aliases.py','vehicle_aliases.csv','selective_ocr.py','field_cell_reader.py','batch_constraints.py','auto_continuations.py']
 
 def digest(path):
     h=hashlib.sha256()
@@ -25,11 +25,11 @@ def build():
     p=payload/'demo_vehicle_data.py';text=p.read_text(encoding='utf-8')
     for before,after in [('B101','B201'),('C301','C201'),('D401','D201'),('F601','F201')]:text=text.replace(before,after)
     p.write_text(text,encoding='utf-8')
-    p=payload/'record_group_window.py';p.write_text(p.read_text(encoding='utf-8').replace('V1.6.9','V1.6.10-Win10'),encoding='utf-8')
+    p=payload/'record_group_window.py';p.write_text(p.read_text(encoding='utf-8').replace('V1.6.11','V1.6.11-Win10'),encoding='utf-8')
     for name in ['desktop_app.py','outline_manager.py']:
         p=payload/name;s=p.read_text(encoding='utf-8')
         if name=='desktop_app.py':
-            s=s.replace("VERSION='1.6.0'","VERSION='1.6.10-Win10 Trial'")
+            s=s.replace("VERSION='1.6.0'","VERSION='1.6.11-Win10 Trial'")
             s=s.replace("logging.basicConfig(filename=str(ROOT/'logs/desktop_app.log'),encoding='utf-8',level=logging.INFO)","logging.basicConfig(handlers=[logging.FileHandler(str(ROOT/'logs/desktop_app.log'),encoding='utf-8')],level=logging.INFO)")
         else:
             s=s.replace("logging.basicConfig(filename=str(ROOT/'logs'/'outline_manager.log'),level=logging.INFO,encoding='utf-8',format='%(asctime)s %(levelname)s %(message)s')","logging.basicConfig(handlers=[logging.FileHandler(str(ROOT/'logs'/'outline_manager.log'),encoding='utf-8')],level=logging.INFO,format='%(asctime)s %(levelname)s %(message)s')")
@@ -41,7 +41,7 @@ def build():
     lines=s.splitlines(keepends=True)
     replacement="def get_ocr():\n    global _OCR\n    if _OCR is None:\n        from selective_ocr import SelectiveOCR\n        _OCR=SelectiveOCR()\n    return _OCR\n"
     s=''.join(lines[:function.lineno-1])+replacement+''.join(lines[function.end_lineno:])
-    s=s.replace('PROGRAM_VERSION = "1.6.2"','PROGRAM_VERSION = "1.6.10-Win10 Trial"');p.write_text(s,encoding='utf-8')
+    s=s.replace('PROGRAM_VERSION = "1.6.2"','PROGRAM_VERSION = "1.6.11-Win10 Trial"');p.write_text(s,encoding='utf-8')
     runtime=payload/'runtime';base=Path(sys.base_prefix);runtime.mkdir(exist_ok=True)
     for name in ['python.exe','pythonw.exe','python3.dll','python310.dll','vcruntime140.dll','vcruntime140_1.dll','LICENSE.txt']:
         if (base/name).is_file():shutil.copy2(base/name,runtime/name)
@@ -67,11 +67,11 @@ def build():
       'field_rec':target.relative_to(payload).as_posix()}
     for relative in files.values():
         if not (payload/relative).is_file():raise FileNotFoundError(relative)
-    (payload/'selective_engine.json').write_text(json.dumps({'engine':'PP-OCRv4 page pass + PP-OCRv5 metadata cells','models':files},indent=2),encoding='utf-8')
+    (payload/'selective_engine.json').write_text(json.dumps({'engine':'PP-OCRv4 page pass + PP-OCRv5 metadata cells','models':files,'parallel_enabled':True,'reuse_exact_pages':True,'workers':0,'detector_side_len':512},indent=2),encoding='utf-8')
     script='@echo off\r\nsetlocal\r\ncd /d "%~dp0"\r\nif not exist logs mkdir logs\r\n"%~dp0runtime\\python.exe" "%~dp0win10_diagnostics.py" > "%~dp0logs\\startup-check.txt" 2>&1\r\nif not "%errorlevel%"=="0" goto failed\r\nstart "" "%~dp0runtime\\pythonw.exe" "%~dp0desktop_app.py"\r\nexit /b\r\n:failed\r\necho Compatibility check failed. See logs\\startup-check.txt.\r\necho Windows 10/11 x64 required. See logs for the actual failure.\r\npause\r\n'
     (payload/'Start.bat').write_bytes(script.encode('ascii'));(payload/'启动软件.bat').write_bytes(script.encode('ascii'))
     check='@echo off\r\ncd /d "%~dp0"\r\n"%~dp0runtime\\python.exe" "%~dp0win10_diagnostics.py"\r\npause\r\n';(payload/'检查运行环境.bat').write_bytes(check.encode('ascii'))
-    for src in ['WIN10_GUIDE.md','SCALE_LOCATION_FIX.md','MULTIPAGE_GUIDE.md','VEHICLE_FOLDER_GUIDE.md','FAST_UPDATE_GUIDE.md']:shutil.copy2(ROOT/'packaging'/src,payload/src)
+    for src in ['WIN10_GUIDE.md','SCALE_LOCATION_FIX.md','MULTIPAGE_GUIDE.md','VEHICLE_FOLDER_GUIDE.md','FAST_UPDATE_GUIDE.md','SPEED_GUIDE.md']:shutil.copy2(ROOT/'packaging'/src,payload/src)
     (payload/'THIRD_PARTY_NOTICES.txt').write_text('Python: PSF License, runtime/LICENSE.txt.\nRapidOCR 3.4.2: Apache-2.0. Model distribution: RapidAI/RapidOCR v3.4.0. PaddleOCR: Apache-2.0.\nMicrosoft Visual C++ runtime DLLs: app-local redistributables supplied with Visual Studio; Microsoft license applies.\nInstalled package licenses retained in runtime/Lib/site-packages.\nNo actual trial records or real outlines included.\n',encoding='utf-8')
     return payload
 
