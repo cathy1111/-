@@ -8,6 +8,8 @@ def main():
     import parallel_scan as ps
     from argparse import Namespace
     from split_experiments import cmd_auto
+    from live_export import LiveExporter
+    from unittest.mock import patch
     # CI virtual hosts vary; exercise the two-worker path with a bounded test budget.
     ps.resources=lambda:(4,6*1024**3)
     with tempfile.TemporaryDirectory() as folder:
@@ -27,7 +29,13 @@ def main():
             doc.save(pdf)
         started=time.perf_counter()
         args=Namespace(input=str(pdf),out=str(root/'work/current'),export_out=str(root/'out'),version='V011',top_ratio=.4,max_pages=None,outline=None,rescan=False)
-        cmd_auto(args)
+        original_accept=LiveExporter.accept
+        evidence={'early_export':False}
+        def checked_accept(exporter,meta):
+            original_accept(exporter,meta)
+            if meta.page_index>=2 and list((root/'out').rglob('*.pdf')):evidence['early_export']=True
+        with patch.object(LiveExporter,'accept',checked_accept):cmd_auto(args)
+        assert evidence['early_export'],'PDF must exist before scan completion'
         with (root/'work/current/preview.csv').open(encoding='utf-8-sig') as f:rows=list(csv.DictReader(f))
         assert [x['车号'] for x in rows]==cars+cars[:4],rows
         assert all(x['时间码']=='20260720' and x['试验地点']=='河北官厅' for x in rows),rows
@@ -35,6 +43,10 @@ def main():
         assert all(fitz.open(p).page_count==1 for p in outputs)
         report=json.loads((root/'work/current/batch-summary.json').read_text(encoding='utf-8'))
         assert report['workers']==2 and report['ocr_unique']==8 and report['identical_page_reuse']==4,report
+        report['export_before_scan_completed']=evidence['early_export']
+        cmd_auto(args)
+        assert len(list((root/'out').rglob('*.pdf')))==12,'Resume must not duplicate live exports'
+        report['resume_without_duplicate_exports']=True
         print('REAL_OFFLINE_PARALLEL_EXPORT_PASS='+json.dumps(report),flush=True)
     shutil.rmtree(app/'__pycache__',ignore_errors=True)
 if __name__=='__main__':main()
