@@ -7,10 +7,12 @@ LABELS={'date':re.compile(r'试验时间|试验日期|测试日期|检查时间|
         'place':re.compile(r'试验地点|测试地点|检查地点'),
         'vehicle':re.compile(r'试验车号|车辆编号|车号|检查车辆|检查车号')}
 
-def deskew(image):
-    gray=cv2.cvtColor(image,cv2.COLOR_RGB2GRAY)
+def deskew(image,full=False):
+    factor=1 if full else min(1,1000/max(image.shape[:2]))
+    sample=cv2.resize(image,(round(image.shape[1]*factor),round(image.shape[0]*factor)),interpolation=cv2.INTER_AREA) if factor<1 else image
+    gray=cv2.cvtColor(sample,cv2.COLOR_RGB2GRAY)
     bw=cv2.threshold(gray,0,255,cv2.THRESH_BINARY_INV+cv2.THRESH_OTSU)[1]
-    lines=cv2.HoughLinesP(bw,1,np.pi/1800,threshold=100,minLineLength=image.shape[1]*.3,maxLineGap=20)
+    lines=cv2.HoughLinesP(bw,1,np.pi/1800,threshold=100,minLineLength=sample.shape[1]*.3,maxLineGap=20)
     angles=[]
     if lines is not None:
         for x1,y1,x2,y2 in lines[:,0]:
