@@ -11,7 +11,7 @@ from outline_manager_backend import InstanceLock
 class LiveExporter:
     def __init__(self,pdf,work,output,version,catalog):
         self.pdf=Path(pdf);self.work=Path(work);self.output=Path(output);self.version=version;self.catalog=catalog
-        self.pending=[];self.seen=-1;self.paths=[];self.complete=False;self.source_hash=hash_file(pdf)
+        self.groups=[];self.export_seconds=0.0;self.verification_seconds=0.0;self.pending=[];self.seen=-1;self.paths=[];self.complete=False;self.source_hash=hash_file(pdf)
         namespace=hashlib.sha256((self.source_hash+str(self.output.resolve())+version).encode()).hexdigest()
         self.ledger_path=self.work/'live-exports'/(namespace+'.json');self.ledger={}
         locks=self.output.parent/'work/export-locks';locks.mkdir(parents=True,exist_ok=True)
@@ -22,6 +22,7 @@ class LiveExporter:
             self.output.mkdir(parents=True,exist_ok=True)
             if self.ledger_path.is_file():self.ledger=json.loads(self.ledger_path.read_text(encoding='utf-8'))
             self.doc=fitz.open(str(self.pdf));self.stat=(self.pdf.stat().st_size,self.pdf.stat().st_mtime_ns)
+            self.status()
             print('已启用边识别边导出：下一科目开始时导出上一完整科目，最后一组结束时导出。',flush=True)
             return self
         except BaseException:self.lock.release();raise
@@ -36,9 +37,10 @@ class LiveExporter:
         self.pending.append(meta);self.status()
     def status(self,error=''):
         atomic_json(self.work/'live-export-status.json',{'complete':self.complete,'recognized_pages':self.seen+1,'exported_pdfs':len(self.paths),
-            'pending_pages':[m.page_index+1 for m in self.pending],'files':[str(p) for p in self.paths],'error':error,'updated':time.time()})
+            'export_seconds':round(self.export_seconds,2),'pending_pages':[m.page_index+1 for m in self.pending],'files':[str(p) for p in self.paths],'error':error,'updated':time.time()})
     def flush(self):
         if not self.pending:return
+        started=time.perf_counter()
         import split_experiments as app
         from batch_constraints import assess
         from vehicle_folders import vehicle_directory
@@ -77,10 +79,17 @@ class LiveExporter:
                 if temporary.exists():temporary.unlink()
             print('已实时导出：'+str(dest.relative_to(self.output))+'（页'+str(pages[0]+1)+'—'+str(pages[-1]+1)+'）',flush=True)
         self.ledger[key]={'path':str(dest.relative_to(self.output)),'pages':[p+1 for p in pages],'state':'complete','sha256':hash_file(dest)}
-        atomic_json(self.ledger_path,self.ledger);self.paths.append(dest);self.pending=[];self.status()
+        atomic_json(self.ledger_path,self.ledger);self.paths.append(dest)
+        self.groups.append(dict(asdict(meta),pages=pages,path=str(dest),sha256=self.ledger[key]['sha256']))
+        self.pending=[];self.export_seconds+=time.perf_counter()-started;self.status()
     def finish(self):
         if hash_file(self.pdf)!=self.source_hash:raise RuntimeError('原PDF发生变化，保留已导出结果，请使用未修改原件重试')
-        self.flush();self.complete=True;self.status()
+        self.flush()
+        started=time.perf_counter()
+        from output_quality import verify
+        verify(self.work,self.groups,self.seen+1,self.doc.page_count)
+        self.verification_seconds=time.perf_counter()-started
+        self.complete=True;self.status()
     def __exit__(self,kind,error,tb):
         try:self.status(str(error) if error else '')
         finally:self.doc.close();self.lock.release()
