@@ -55,3 +55,23 @@ class SelectiveUpdateTests(unittest.TestCase):
             self.assertEqual(len(list((root/'results').rglob('*.pdf'))),1)
             self.assertTrue((root/'work/current/preview.csv').is_file())
             self.assertFalse(any(p.suffix in ['.json','.csv','.lock'] for p in (root/'results').rglob('*')))
+
+class BlankOptimizationTests(unittest.TestCase):
+    def engine(self):
+        from selective_ocr import SelectiveOCR
+        from types import SimpleNamespace
+        engine=SelectiveOCR.__new__(SelectiveOCR);engine.spec={};engine.base=Mock(return_value=SimpleNamespace(txts=[]));engine.base.text_det.limit_side_len=736;return engine
+    def test_only_truly_white_page_skips_ocr(self):
+        from PIL import Image
+        from io import BytesIO
+        image=BytesIO();Image.new('RGB',(160,220),'white').save(image,format='PNG')
+        with fitz.open() as doc:
+            page=doc.new_page(width=160,height=220);page.insert_image(page.rect,stream=image.getvalue());engine=self.engine();meta=engine.read_metadata(page,0)
+            self.assertEqual(meta.experiment,'未知');self.assertEqual(meta.vehicle,'');engine.base.assert_not_called()
+    def test_visible_text_overlay_is_not_treated_as_empty_image(self):
+        from PIL import Image
+        from io import BytesIO
+        image=BytesIO();Image.new('RGB',(160,220),'white').save(image,format='PNG')
+        with fitz.open() as doc:
+            page=doc.new_page(width=160,height=220);page.insert_image(page.rect,stream=image.getvalue());page.insert_text((10,25),'A205')
+            engine=self.engine();engine.read_metadata(page,0);self.assertTrue(engine.base.called)
