@@ -769,6 +769,8 @@ def scan_one_page(page,i,top_ratio,debug_dir,confirmed_rules,place_dictionary):
     )
     from batch_constraints import assess
     assess(meta)
+    if not all([meta.vehicle,meta.time_code,meta.location_raw]) and any(DATE_LABEL.search(compact_text(b.text)) or PLACE_LABEL.search(compact_text(b.text)) or VEHICLE_LABEL.search(compact_text(b.text)) for b in boxes):
+        meta.quality_status='待核对'
     refresh_filename(meta)
     return meta
 
