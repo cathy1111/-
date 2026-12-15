@@ -3,9 +3,9 @@ import re
 import cv2
 import numpy as np
 from PIL import Image
-LABELS={'date':re.compile(r'试验时间|试验日期|测试日期|检查时间|检查日期'),
-        'place':re.compile(r'试验地点|测试地点|检查地点'),
-        'vehicle':re.compile(r'试验车号|车辆编号|车号|检查车辆|检查车号')}
+LABELS={'date':re.compile(r'试验时间|试验日期|测试日期|检查时间|检查日期|^日期(?=[:：0-9]|$)'),
+        'place':re.compile(r'试验地点|测试地点|检查地点|^地点(?=[:：\u4e00-\u9fff]|$)'),
+        'vehicle':re.compile(r'试验车号|车辆编号|样车编号|样车号|车号|检查车辆|检查车号')}
 
 def deskew(image,full=False):
     factor=1 if full else min(1,1000/max(image.shape[:2]))
