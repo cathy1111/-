@@ -27,7 +27,7 @@ class OutlineTests(unittest.TestCase):
             self.assertIn('3.2.1',cat.match('加速试验').candidates)
             self.assertEqual(oc.prefix_filename('test','3.2.1',True),'3.2.1-test')
             self.assertEqual(oc.prefix_filename('test','',True),'待匹配-test')
-            self.assertEqual(oc.prefix_filename('test','3.2.1',True,True),'示例-3.2.1-test')
+            self.assertEqual(oc.prefix_filename('test','3.2.1',True,True),'3.2.1-test')
             self.assertEqual(oc.prefix_filename('test'),'test')
     def test_collisions_and_invalid_numbers(self):
         entries=[oc.OutlineEntry('1.1','科目一',('加速性能试验',)),oc.OutlineEntry('1.2','科目二',('加速性能试验',))]
@@ -104,9 +104,9 @@ class OutlineTests(unittest.TestCase):
             root=Path(tmp);cat=self.catalog(root,True)
             meta=app.PageMeta(0,'不匹配的科目','A204','','20260723','河北官厅','group','unused')
             app.attach_outline([meta],cat);app.write_preview_csv([meta],root/'preview.csv','V011');app.write_outline_identity(root,cat)
-            self.assertTrue(meta.filename_base.startswith('示例-待匹配-'))
+            self.assertTrue(meta.filename_base.startswith('待匹配-'))
             meta.outline_no='3.2.1';app.verify_outline_identity(root,[meta])
-            self.assertTrue(app.refresh_filename(meta).startswith('示例-3.2.1-'))
+            self.assertTrue(app.refresh_filename(meta).startswith('3.2.1-'))
             meta.outline_example=False
             with self.assertRaises(ValueError):app.verify_outline_identity(root,[meta])
             meta.outline_example=True;meta.outline_no='99'
