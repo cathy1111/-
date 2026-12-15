@@ -20,7 +20,7 @@ class DesktopApp:
         root.protocol('WM_DELETE_WINDOW',self.close)
         frame=ttk.Frame(root,padding=20);frame.pack(fill='both',expand=True)
         ttk.Label(frame,text='试验记录智能归档工具',font=('Microsoft YaHei UI',19,'bold')).pack(anchor='w')
-        ttk.Label(frame,text='本地OCR · 分车辆文件夹 · 多页归档 · 运行无需联网').pack(anchor='w',pady=(6,16))
+        ttk.Label(frame,text='本地OCR · 边识别边导出 · 多页归档 · 运行无需联网').pack(anchor='w',pady=(6,16))
         buttons=ttk.Frame(frame);buttons.pack(fill='x')
         self.outline_button=ttk.Button(buttons,text='① 管理车辆大纲',command=self.outlines);self.outline_button.pack(side='left',padx=4)
         self.group_button=ttk.Button(buttons,text='可选高级分组',command=self.groups)
@@ -37,7 +37,7 @@ class DesktopApp:
         ttk.Button(actions,text='查看清单（可选）',command=self.review).pack(side='left',padx=4)
         self.export=ttk.Button(actions,text='按已有清单重新导出',command=lambda:self.run('split'));self.export.pack(side='left',padx=4)
         self.pause_button=ttk.Button(actions,text='暂停识别',command=self.pause,state='disabled');self.pause_button.pack(side='left',padx=4)
-        self.status=tk.StringVar(value='选择PDF后点击③即可自动识别、合并续页并导出；无需另选处理模式。')
+        self.status=tk.StringVar(value='选择PDF后点击③；完整科目边识别边导出，当前末组等待续页判断。')
         ttk.Label(frame,textvariable=self.status,wraplength=890).pack(anchor='w',pady=5)
         self.progress=ttk.Progressbar(frame,mode='indeterminate');self.progress.pack(fill='x',pady=8)
         self.log=tk.Text(frame,height=15,wrap='word',state='disabled');self.log.pack(fill='both',expand=True)
@@ -120,11 +120,12 @@ class DesktopApp:
                 kind,value=self.events.get_nowait()
                 if kind=='log':
                     self.log.configure(state='normal');self.log.insert('end',value);self.log.see('end');self.log.configure(state='disabled');logging.info(value.rstrip())
+                    if self.busy and ('已实时导出：' in value or '保留已导出：' in value):self.status.set(value.strip()+'；识别仍在继续，可打开输出目录查看。')
                 else:
                     self.busy=False;self.progress.stop();self.pause_button.configure(state='disabled')
                     for button in [self.preview,self.export,self.choose,self.outline_button,self.group_button]:button.configure(state='normal')
                     code,mode=value
-                    self.status.set('已暂停，已完成页已保存；再次点击③可继续。' if code==2 else '处理失败，请查看上方错误信息。' if code else ('处理完成：PDF已自动导出，清单可选查看。' if mode in ['preview','auto'] else '处理完成，请打开输出目录或示例目录查看。'))
+                    self.status.set('已暂停，已导出的PDF已保留；再次点击③可继续。' if code==2 else '处理失败，已导出的PDF保留；请查看上方错误信息。' if code else ('处理完成：PDF已自动导出，清单可选查看。' if mode in ['preview','auto'] else '处理完成，请打开输出目录或示例目录查看。'))
         except queue.Empty:pass
         self.root.after(100,self.poll)
     def close(self):
