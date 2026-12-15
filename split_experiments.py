@@ -663,6 +663,8 @@ def save_place_evidence(page,boxes,debug_dir,index):
 
 
 def scan_one_page(page,i,top_ratio,debug_dir,confirmed_rules,place_dictionary):
+    if (Path(__file__).resolve().parent/'selective_engine.json').is_file():
+        return get_ocr().read_metadata(page,i,debug_dir)
     png = render_top_crop(page, top_ratio=top_ratio)
     boxes = ocr_boxes(png)
     texts = [(b.text,b.confidence) for b in boxes]
@@ -966,7 +968,9 @@ def split_pdf(
     import uuid
     from vehicle_folders import vehicle_directory
     from outline_manager_backend import InstanceLock
-    lock=InstanceLock(out_dir/'.export.lock')
+    import hashlib
+    lock_dir=out_dir.parent/'work/export-locks';lock_dir.mkdir(parents=True,exist_ok=True)
+    lock=InstanceLock(lock_dir/(hashlib.sha256(str(out_dir.resolve()).encode()).hexdigest()[:24]+'.lock'))
     if not lock.acquire():raise RuntimeError('另一个导出任务正在写入此目录，请等待完成')
     used={};written=[]
     try:
@@ -1143,8 +1147,9 @@ def cmd_split(args: argparse.Namespace) -> int:
     from batch_constraints import assess
     for meta in metas:assess(meta)
     inherit_continuations(metas)
-    written = split_pdf(pdf, metas, out_dir, version,merge_contiguous=True)
-    print(f"完成，共 {len(written)} 个文件 -> {out_dir}")
+    export_dir=Path(args.export_out).expanduser().resolve() if getattr(args,'export_out',None) else out_dir
+    written = split_pdf(pdf, metas, export_dir, version,merge_contiguous=True)
+    print(f"完成，共 {len(written)} 个文件 -> {export_dir}")
     return 0
 
 
@@ -1201,7 +1206,8 @@ def build_parser() -> argparse.ArgumentParser:
 
     def add_common(sp: argparse.ArgumentParser) -> None:
         sp.add_argument("--input", "-i", required=True, help="输入 PDF 路径")
-        sp.add_argument("--out", "-o", default="out", help="输出目录")
+        sp.add_argument("--out", "-o", default="out", help="工作清单目录")
+        sp.add_argument("--export-out",default=None,help="可选独立PDF输出目录")
         sp.add_argument("--outline", default=None, help="可选大纲文件；默认使用程序目录中的outline_catalog.csv")
         sp.add_argument(
             "--version",
