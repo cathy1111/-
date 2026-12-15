@@ -83,14 +83,14 @@ class DesktopApp:
             self.path.set(value)
             (ROOT/'desktop_state.json').write_text(json.dumps({'pdf':value},ensure_ascii=False),encoding='utf-8')
     def review(self):
-        path=ROOT/'out/preview.csv'
+        path=ROOT/'work/current/preview.csv'
         if not path.exists():messagebox.showinfo('尚无清单','请先识别生成预览清单。');return
         self.open_file(path)
     def open_out(self):
         path=ROOT/'out';path.mkdir(exist_ok=True);self.open_file(path)
     def pause(self):
         if self.busy and getattr(self,'task_mode','') in ['preview','auto']:
-            folder=ROOT/'out';folder.mkdir(exist_ok=True)
+            folder=ROOT/'work/current';folder.mkdir(exist_ok=True,parents=True)
             (folder/'pause-request').write_text('pause',encoding='ascii')
             self.pause_button.configure(state='disabled');self.status.set('正在等待当前页完成后暂停，进度会保留。')
     def run(self,mode):
@@ -98,9 +98,9 @@ class DesktopApp:
         if mode!='demo' and not Path(self.path.get()).is_file():messagebox.showwarning('请选择PDF','请选择现有原始记录PDF。');return
         args=[worker_interpreter(),str(ROOT/'split_experiments.py')]
         if mode=='demo':args+=['make-demo','--out',str(ROOT/'examples/multi_vehicle')]
-        else:args+=[mode,'--input',self.path.get(),'--out',str(ROOT/'out'),'--version','V011']
+        else:args+=[mode,'--input',self.path.get(),'--out',str(ROOT/'work/current'),'--export-out',str(ROOT/'out'),'--version','V011']
         self.task_mode=mode
-        pending=ROOT/'out/pause-request'
+        pending=ROOT/'work/current/pause-request'
         if pending.exists():pending.unlink()
         self.pause_button.configure(state='normal' if mode in ['preview','auto'] else 'disabled')
         self.busy=True;self.preview.configure(state='disabled');self.export.configure(state='disabled');self.choose.configure(state='disabled');self.outline_button.configure(state='disabled');self.group_button.configure(state='disabled');self.progress.start(15)
