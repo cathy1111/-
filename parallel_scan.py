@@ -149,7 +149,7 @@ def ordered_rows(count,sources,cached,recognize,workers=1,executor_factory=None,
             for future in futures:future.cancel()
             pool.shutdown(wait=True)
 
-def scan(pdf,top_ratio,max_pages,debug_dir,resume_dir,root):
+def scan(pdf,top_ratio,max_pages,debug_dir,resume_dir,root,on_page=None):
     from scan_checkpoint import Checkpoint,identity,hash_file
     from split_experiments import PageMeta
     from contextlib import ExitStack
@@ -182,6 +182,7 @@ def scan(pdf,top_ratio,max_pages,debug_dir,resume_dir,root):
         for i,row in enumerate(ordered_rows(count,indices,cached,_recognize,budget['workers'],factory,pause)):
             if checkpoint and i>=len(cached):checkpoint.append(row)
             meta=PageMeta(**row);rows.append(meta)
+            if on_page:on_page(meta)
             print(f'[{i+1}/{count}] {meta.filename_base}'+(' [同图复用]' if indices[i]!=i and i>=len(cached) else ''),flush=True)
             if i>=len(cached):done_sources.add(indices[i])
             if (i+1)%10==0:
