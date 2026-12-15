@@ -45,6 +45,7 @@ def parse_observation(kind,text,policy):
         return value,'',0
     if kind=='vehicle':
         value=app.parse_vehicle_value(text)
+        if not value and re.fullmatch(r'[A-F][0-9OIL]{2,6}',text) and any(c.isdigit() for c in text):value=text
         corrected,note,candidates=bc.vehicle(value,policy)
         return corrected,note,0 if corrected==value else .3
     return map_place(text,policy)
