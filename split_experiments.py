@@ -128,8 +128,8 @@ class OCRBox:
     confidence: float
 
 
-VEHICLE_LABEL = re.compile(r"试验车号|车辆编号|试验车编号|车号|检查车辆|检查车号")
-OTHER_FIELD = re.compile(r"里程|燃油|油量|摩托|负载|气象|天气|温度|湿度|风力|海拔|序号|仪器|有效期|试验时间|试验地点|检查时间|检查日期|检查地点|检查车辆|检查车号|车型|产品型号")
+VEHICLE_LABEL = re.compile(r"试验车号|车辆编号|试验车编号|样车编号|样车号|车号|检查车辆|检查车号")
+OTHER_FIELD = re.compile(r"环境条件|环境|日期|地点|里程|燃油|油量|摩托|负载|气象|天气|温度|湿度|风力|海拔|序号|仪器|有效期|试验时间|试验地点|检查时间|检查日期|检查地点|检查车辆|检查车号|车型|产品型号")
 
 
 def compact_text(text: str) -> str:
@@ -140,6 +140,9 @@ def compact_text(text: str) -> str:
 def parse_vehicle_value(text: str) -> str:
     value = compact_text(text).strip(":：,，;；.。|[]()（）")
     value = value.replace("—", "-").replace("–", "-")
+    value=re.sub(r'(?<=[A-Z0-9])(?:号车|号|车)$','',value)
+    value=re.sub(r'^([A-F])车(?=\d)',r'\1',value)
+    value=re.sub(r'^([A-Z]{1,3})-(?=\d)',r'\1',value)
     # Preserve every recognized letter and digit; do not guess O/0, B/8 or E/F.
     if re.fullmatch(r"[A-F]车",value):value=value[:-1]
     if re.fullmatch(r"(?:[A-Z]{1,3}-?)?\d{2,6}|[A-F]", value):
@@ -324,17 +327,30 @@ def retry_vehicle(page: fitz.Page, initial: List[OCRBox], debug_dir: Optional[Pa
     return "", "车号复识别未确定" + ("（候选冲突）" if len(candidates)>1 else "")
 
 
-DATE_LABEL = re.compile(r"试验时间|试验日期|测试日期|检查时间|检查日期")
-PLACE_LABEL = re.compile(r"试验地点|测试地点|检查地点")
-ALL_FIELD_LABELS = re.compile(r"试验车号|车辆编号|试验车编号|车号|检查车辆|检查车号|试验时间|试验日期|测试日期|检查时间|检查日期|试验地点|测试地点|检查地点|里程|燃油|油量|摩托|负载|气象|天气|温度|湿度|风力|海拔|序号|仪器|有效期|车型|产品型号")
+DATE_LABEL = re.compile(r"试验时间|试验日期|测试日期|检查时间|检查日期|^日期(?=[:：0-9]|$)")
+PLACE_LABEL = re.compile(r"试验地点|测试地点|检查地点|^地点(?=[:：\u4e00-\u9fff]|$)")
+ALL_FIELD_LABELS = re.compile(r"试验车号|车辆编号|试验车编号|样车编号|样车号|车号|检查车辆|检查车号|试验时间|试验日期|测试日期|检查时间|检查日期|^日期(?=[:：0-9]|$)|试验地点|测试地点|检查地点|^地点(?=[:：\u4e00-\u9fff]|$)|环境条件|环境|日期|地点|里程|燃油|油量|摩托|负载|气象|天气|温度|湿度|风力|海拔|序号|仪器|有效期|车型|产品型号")
 
 
 def normalized_date_value(text: str) -> str:
-    text = compact_text(text).strip(":：,，;；.。|[]()（）")
-    match = re.fullmatch(r"(20\d{2})(\d{2})(\d{2})", text)
-    if not match:
-        match = re.fullmatch(r"(20\d{2})[年/.-](\d{1,2})[月/.-](\d{1,2})日?", text)
-    return format_time_code(*match.groups()) if match else ""
+    value=compact_text(text).strip(':：,，;；.。|[]()（）')
+    value=value.replace('—','-').replace('–','-').replace('号','日')
+    match=re.fullmatch(r'(20\d{2})[年/.-](\d{1,2})[月/.-](\d{1,2})日?',value)
+    if match:return format_time_code(*match.groups())
+    match=re.fullmatch(r'(\d{2})[年/.-](\d{1,2})[月/.-](\d{1,2})日?',value)
+    if match:return format_time_code('20'+match[1],match[2],match[3])
+    value=value[:-1] if value.endswith('日') else value
+    if re.fullmatch(r'20\d{6}',value):return format_time_code(value[:4],value[4:6],value[6:])
+    if re.fullmatch(r'20\d{5}',value):
+        # Unpadded compact dates are accepted only when every valid split agrees.
+        tail=value[4:];candidates=set()
+        for split in [1,2]:
+            month,day=tail[:split],tail[split:]
+            if not (1<=len(month)<=2 and 1<=len(day)<=2):continue
+            normalized=format_time_code(value[:4],month,day)
+            if normalized:candidates.add(normalized)
+        return next(iter(candidates)) if len(candidates)==1 else ''
+    return ''
 
 
 def field_from_boxes(boxes, label_pattern, parse):
@@ -674,6 +690,13 @@ def scan_one_page(page,i,top_ratio,debug_dir,confirmed_rules,place_dictionary):
     parsed_date = field_from_boxes(boxes, DATE_LABEL, normalized_date_value)
     parsed_place = field_from_boxes(boxes, PLACE_LABEL, parse_place_value)
     vehicle = vehicle_from_boxes(boxes)
+    if (not all([vehicle,parsed_date,parsed_place]) or experiment=='未知') and top_ratio<.65 and (Path(__file__).resolve().parent/'legacy_engine.json').is_file():
+        from handwriting_retry import merge_boxes
+        boxes=merge_boxes(boxes,ocr_boxes(render_top_crop(page,top_ratio=.65)))
+        if experiment=='未知':experiment=extract_fields([(b.text,b.confidence) for b in boxes])[0]
+        parsed_date=field_from_boxes(boxes,DATE_LABEL,normalized_date_value)
+        parsed_place=field_from_boxes(boxes,PLACE_LABEL,parse_place_value)
+        vehicle=vehicle_from_boxes(boxes)
     if not all([vehicle, parsed_date, parsed_place]):
         footer, footer_png = ocr_footer(page)
         boxes += footer
@@ -697,6 +720,12 @@ def scan_one_page(page,i,top_ratio,debug_dir,confirmed_rules,place_dictionary):
     if not vehicle:
         print(f"  第{i+1}页车号未确定，正在放大复识别…",flush=True)
         vehicle, vehicle_note = retry_vehicle(page, boxes, debug_dir, i)
+    if (Path(__file__).resolve().parent/'legacy_engine.json').is_file():
+        from handwriting_retry import improve_fields
+        values,retry_note=improve_fields(page,boxes,{'vehicle':vehicle,'date':time_code,'place':loc_s},get_ocr(),debug_dir,i)
+        vehicle,time_code,loc_s=values['vehicle'],values['date'],values['place']
+        time_disp=display_time(time_code[:4],time_code[4:6],time_code[6:]) if time_code else ''
+        if retry_note:note=';'.join(filter(None,[note,retry_note]))
     vehicle_raw, location_ocr_raw = vehicle, loc_s or legacy_place
     vehicle, loc_s, corrections = apply_confirmed_rules(experiment, vehicle, loc_s, confirmed_rules, page_fingerprint(page) if any(r.get("page_fingerprint") for r in confirmed_rules) else None, page_image_fingerprint(page) if any(r.get("page_image_sha256") for r in confirmed_rules) else None)
     from recognition_aliases import correct_vehicle
@@ -744,14 +773,14 @@ def scan_one_page(page,i,top_ratio,debug_dir,confirmed_rules,place_dictionary):
     return meta
 
 
-def scan_pdf(pdf_path,top_ratio=0.4,max_pages=None,debug_dir=None,resume_dir=None,on_page=None):
+def scan_pdf(pdf_path,top_ratio=0.4,max_pages=None,debug_dir=None,resume_dir=None,on_page=None,task_mode="metadata"):
     config=Path(__file__).resolve().parent/'selective_engine.json'
     if not config.is_file():config=Path(__file__).resolve().parent/'legacy_engine.json'
     if config.is_file():
         import json
         if json.loads(config.read_text(encoding='utf-8')).get('parallel_enabled',False):
             from parallel_scan import scan
-            return scan(pdf_path,top_ratio,max_pages,debug_dir,resume_dir,Path(__file__).resolve().parent,on_page=on_page)
+            return scan(pdf_path,top_ratio,max_pages,debug_dir,resume_dir,Path(__file__).resolve().parent,on_page=on_page,task_mode=task_mode)
     from contextlib import ExitStack
     from dataclasses import asdict
     import time
@@ -762,7 +791,7 @@ def scan_pdf(pdf_path,top_ratio=0.4,max_pages=None,debug_dir=None,resume_dir=Non
         doc=stack.enter_context(fitz.open(pdf_path))
         n=doc.page_count if max_pages is None else min(doc.page_count,max_pages)
         rules=load_confirmed_rules();places=load_places()
-        checkpoint=stack.enter_context(Checkpoint(resume_dir,identity(pdf_path,top_ratio,Path(__file__).resolve().parent))) if resume_dir else None
+        checkpoint=stack.enter_context(Checkpoint(resume_dir,dict(identity(pdf_path,top_ratio,Path(__file__).resolve().parent),task_mode=task_mode))) if resume_dir else None
         cached=min(n,len(checkpoint.rows)) if checkpoint else 0
         print(f'共{doc.page_count}页，本次处理{n}页；可恢复已完成的{cached}页。',flush=True)
         for i in range(n):
@@ -774,7 +803,10 @@ def scan_pdf(pdf_path,top_ratio=0.4,max_pages=None,debug_dir=None,resume_dir=Non
                 meta=PageMeta(**checkpoint.rows[i])
             else:
                 try:
-                    meta=scan_one_page(doc[i],i,top_ratio,debug_dir,rules,places)
+                    if task_mode=='vehicles':
+                        from vehicle_merger import read_vehicle
+                        meta=read_vehicle(doc[i],i,get_ocr(),debug_dir)
+                    else:meta=scan_one_page(doc[i],i,top_ratio,debug_dir,rules,places)
                     if checkpoint:checkpoint.append(asdict(meta))
                 except Exception as exc:
                     raise RuntimeError(f'第{i+1}页识别或保存失败；已完成页可恢复。原错误：{exc}') from exc
@@ -1260,6 +1292,11 @@ def build_parser() -> argparse.ArgumentParser:
             default=None,
             help="仅处理前 N 页（调试用）",
         )
+
+    sp_vehicles=sub.add_parser('vehicles',help='只识别车辆，将混合PDF合并成A车PDF至F车PDF')
+    add_common(sp_vehicles)
+    from vehicle_merger import cmd_vehicles
+    sp_vehicles.set_defaults(func=cmd_vehicles,rescan=False)
 
     sp_auto=sub.add_parser('auto',help='自动识别、续页合并并导出，不要求核对确认')
     add_common(sp_auto)
