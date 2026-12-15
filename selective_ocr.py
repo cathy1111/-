@@ -107,7 +107,7 @@ class SelectiveOCR:
         import batch_constraints as bc
         started=time.perf_counter();image=None
         images=page.get_images(full=True)
-        if len(images)==1 and not images[0][1] and not page.rotation and not page.get_drawings() and page.first_annot is None:
+        if len(images)==1 and not images[0][1] and not page.rotation and not any(span.get('type')!=3 and span.get('opacity',1)>0 for span in page.get_texttrace()) and not page.get_drawings() and page.first_annot is None:
             rects=page.get_image_rects(images[0][0])
             if len(rects)==1 and (rects[0]&page.rect).get_area()>=page.rect.get_area()*.9:
                 image=np.array(Image.open(BytesIO(page.parent.extract_image(images[0][0])['image'])).convert('RGB'))
@@ -117,6 +117,9 @@ class SelectiveOCR:
         limit=int(self.spec.get('max_page_side',4200))
         if max(image.shape[:2])>limit:
             factor=limit/max(image.shape[:2]);image=cv2.resize(image,(round(image.shape[1]*factor),round(image.shape[0]*factor)),interpolation=cv2.INTER_AREA)
+        if np.all(image==255):
+            meta=app.PageMeta(index,'未知','','','','','','',note='纯白页：跳过OCR，不含可见字段')
+            bc.assess(meta);app.refresh_filename(meta);return meta
         image=deskew(image,full=full_precision);height=len(image);boxes=[]
         print('第'+str(index+1)+'页：定位标题和字段…',flush=True)
         def region(y0,y1):
