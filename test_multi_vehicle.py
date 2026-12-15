@@ -85,7 +85,7 @@ class MultiVehicleTests(unittest.TestCase):
             with patch.object(app,'scan_pdf',side_effect=AssertionError('Do not OCR on reviewed export')):app.cmd_split(args)
             pdfs=list(out.rglob('*.pdf'));self.assertEqual(len(pdfs),6)
             for i,car in enumerate(cars,1):
-                self.assertTrue(any(p.name.startswith(f'示例-{i}.3-') and car in p.name for p in pdfs))
+                self.assertTrue(any(p.name.startswith(f'{i}.3-') and car in p.name for p in pdfs))
             loaded=app.load_preview_csv(out/'preview.csv')
             loaded[0].vehicle='B101'
             with self.assertRaises(ValueError):app.verify_outline_identity(out,loaded)
@@ -101,7 +101,7 @@ class MultiVehicleTests(unittest.TestCase):
             app.attach_outline(metas,bank)
             self.assertFalse(metas[0].outline_example);self.assertEqual(metas[0].outline_no,'7.2.1')
             self.assertTrue(metas[0].filename_base.startswith('7.2.1-'))
-            self.assertTrue(metas[1].filename_base.startswith('示例-'))
+            self.assertTrue(metas[1].outline_example);self.assertFalse(metas[1].filename_base.startswith('示例-'))
             self.assertTrue((root/'outlines/vehicle_C.previous.csv').exists())
     def test_no_cross_vehicle_fuzzy_fallback_and_reviewed_vehicle_fix(self):
         with tempfile.TemporaryDirectory() as tmp:
