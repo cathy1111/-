@@ -1,7 +1,11 @@
 import json,tempfile,unittest
 from pathlib import Path
 from unittest.mock import patch,Mock
-import cv2,numpy as np,fitz
+try:
+    import cv2
+except ModuleNotFoundError:
+    raise unittest.SkipTest('Selective OpenCV cell reader belongs to the Windows10 payload')
+import numpy as np,fitz
 import split_experiments as app
 import batch_constraints as bc
 from selective_ocr import decide,map_place
