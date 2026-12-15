@@ -11,7 +11,7 @@ def main():
     # CI virtual hosts vary; exercise the two-worker path with a bounded test budget.
     ps.resources=lambda:(4,6*1024**3)
     with tempfile.TemporaryDirectory() as folder:
-        root=Path(folder);pdf=root/'scans.pdf';cars=['A201','A202','B201','B202','C201','D201','E202','F201'];xrefs=[]
+        root=Path(folder);pdf=root/'scans.pdf';cars=['A201','A202','B201','B202','C201','D201','E202','F201'];images=[]
         with fitz.open() as doc:
             for i,car in enumerate(cars):
                 with fitz.open() as source:
@@ -21,9 +21,9 @@ def main():
                     for y in [120,158,205]:p.draw_line((45,y),(555,y))
                     for x,y,text in [(50,145,'试验时间'),(122,145,'2026年7月20日'),(305,145,'试验地点'),(380,145,'河北官厅'),(60,187,'车号'),(150,187,car),(310,187,'里程'),(400,187,'100 km')]:p.insert_text((x,y),text,fontname='china-s',fontsize=11)
                     png=p.get_pixmap(matrix=fitz.Matrix(2,2)).tobytes('png')
-                page=doc.new_page(width=595,height=842);xrefs.append(page.insert_image(page.rect,stream=png))
+                page=doc.new_page(width=595,height=842);images.append(png);page.insert_image(page.rect,stream=png)
             for i in range(4):
-                p=doc.new_page(width=595,height=842);p.insert_image(p.rect,xref=xrefs[i])
+                p=doc.new_page(width=595,height=842);p.insert_image(p.rect,stream=images[i])
             doc.save(pdf)
         started=time.perf_counter()
         args=Namespace(input=str(pdf),out=str(root/'work/current'),export_out=str(root/'out'),version='V011',top_ratio=.4,max_pages=None,outline=None,rescan=False)
