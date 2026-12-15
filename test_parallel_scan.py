@@ -45,9 +45,9 @@ class ParallelTests(unittest.TestCase):
         stream=BytesIO();Image.new('RGB',(80,100),'white').save(stream,format='JPEG')
         with fitz.open() as doc:
             p=doc.new_page(width=80,height=100);xref=p.insert_image(p.rect,stream=stream.getvalue())
-            p=doc.new_page(width=80,height=100);p.insert_image(p.rect,xref=xref)
-            p=doc.new_page(width=80,height=100);p.insert_image(p.rect,xref=xref);p.insert_text((5,20),'A205')
-            p=doc.new_page(width=80,height=100);p.insert_image(p.rect,xref=xref);p.draw_line((0,0),(50,50))
+            p=doc.new_page(width=80,height=100);p.insert_image(p.rect,stream=stream.getvalue())
+            p=doc.new_page(width=80,height=100);p.insert_image(p.rect,stream=stream.getvalue());p.insert_text((5,20),'A205')
+            p=doc.new_page(width=80,height=100);p.insert_image(p.rect,stream=stream.getvalue());p.draw_line((0,0),(50,50))
             self.assertEqual(sources_for(doc,4),[0,0,2,3])
     def test_single_worker_does_not_require_process_pool(self):
         rows=list(ordered_rows(2,[0,1],[],self.row,1,lambda:(_ for _ in ()).throw(AssertionError('pool not needed'))))
