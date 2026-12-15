@@ -13,7 +13,8 @@
       "confirmed_fields": {
         "vehicle": "A204",
         "place": "河北官厅"
-      }
+      },
+      "page_image_sha256": "bd1cd3cfca6de8b6a97b919f183a5b45f3688d126441fe2ee6ee9f7c92901bf5"
     },
     {
       "experiment_contains": "加速性能试验记录表",
@@ -27,7 +28,8 @@
       "confirmed_fields": {
         "vehicle": "A204",
         "place": "河北官厅"
-      }
+      },
+      "page_image_sha256": "651002949a71c9a8f13b1afe6e5fbf4a88adf39cff4888309d8ef1e16eb252bc"
     }
   ]
 }
