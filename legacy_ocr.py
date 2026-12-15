@@ -13,10 +13,10 @@ from PIL import Image, ImageOps
 ROOT=Path(__file__).resolve().parent
 
 class LegacyOCR:
-    def __init__(self):
+    def __init__(self,inference_threads=2):
         spec=json.loads((ROOT/'legacy_engine.json').read_text(encoding='utf-8'))
         exe=ROOT/spec['executable'];self.lock=threading.Lock();self.lines=queue.Queue()
-        args=[str(exe),'--ensureAscii=1','--numThread=2','--maxSideLen=2048','--models='+str(exe.parent/'models')]
+        args=[str(exe),'--ensureAscii=1','--numThread='+str(max(1,int(inference_threads))),'--maxSideLen=2048','--models='+str(exe.parent/'models')]
         args += ['--'+k+'='+v for k,v in spec['models'].items()]
         self.process=subprocess.Popen(args,cwd=str(exe.parent),stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,
             creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0) if os.name=='nt' else 0)
