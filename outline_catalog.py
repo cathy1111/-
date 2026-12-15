@@ -244,4 +244,4 @@ def add_outline(metas,catalog):
 def prefix_filename(base,number='',active=False,example=False):
     if not active:return base
     prefix=normalize_number(number) if number else '待匹配'
-    return ('示例-' if example else '')+prefix+'-'+base
+    return prefix+'-'+base
