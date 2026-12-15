@@ -147,7 +147,6 @@ def parse_vehicle_value(text: str) -> str:
     if re.fullmatch(r"[A-F]车",value):value=value[:-1]
     if re.fullmatch(r"(?:[A-Z]{1,3}-?)?\d{2,6}|[A-F]", value):
         return value
-    if re.fullmatch(r"[A-F][0-9OIL]{2,6}",value) and any(c.isdigit() for c in value):return value
     return ""
 
 
