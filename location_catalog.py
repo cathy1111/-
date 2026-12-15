@@ -4,7 +4,7 @@ from pathlib import Path
 import re
 import unicodedata
 
-def normalized(value):return re.sub(r'\s+','',unicodedata.normalize('NFKC',str(value))).upper()
+def normalized(value):return re.sub(r'[\s·.、，,：:]+','',unicodedata.normalize('NFKC',str(value))).upper()
 
 def load(path=None):
     path=Path(path) if path else Path(__file__).resolve().parent/'locations.csv'
