@@ -75,7 +75,7 @@ def decide(kind,observations,policy):
     return '','单元格候选冲突或证据不足',mapped
 
 class SelectiveOCR:
-    def __init__(self,root=None):
+    def __init__(self,root=None,inference_threads=None):
         self.root=Path(root) if root else ROOT;self.spec=json.loads((self.root/'selective_engine.json').read_text(encoding='utf-8'))
         self.models={k:self.root/v for k,v in self.spec['models'].items()}
         for path in self.models.values():
@@ -84,7 +84,7 @@ class SelectiveOCR:
         fonts=[Path(os.environ.get('WINDIR','C:/Windows'))/'Fonts'/name for name in ['segoeui.ttf','arial.ttf','simsun.ttc']]+[Path('/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf')]
         font=next((p for p in fonts if p.is_file()),None)
         if font is None:raise FileNotFoundError('缺少系统TrueType字体；程序不会联网下载')
-        self.params={'Det.model_path':str(self.models['det']),'Cls.model_path':str(self.models['cls']),'Rec.model_path':str(self.models['base_rec']),'Global.font_path':str(font),'Global.log_level':'warning','EngineConfig.onnxruntime.intra_op_num_threads':2,'EngineConfig.onnxruntime.inter_op_num_threads':1}
+        self.params={'Det.model_path':str(self.models['det']),'Cls.model_path':str(self.models['cls']),'Rec.model_path':str(self.models['base_rec']),'Global.font_path':str(font),'Global.log_level':'warning','EngineConfig.onnxruntime.intra_op_num_threads':inference_threads or int(self.spec.get('inference_threads',2)),'EngineConfig.onnxruntime.enable_cpu_mem_arena':True,'EngineConfig.onnxruntime.inter_op_num_threads':1}
         self.base=RapidOCR(params=self.params);self.detail=None
     def _detail(self):
         if self.detail is None:
@@ -102,7 +102,7 @@ class SelectiveOCR:
         arrays=[cv2.copyMakeBorder(image,12,12,12,12,cv2.BORDER_CONSTANT,value=(255,255,255))[:,:,::-1].copy() for image in images]
         output=self._detail().text_rec(TextRecInput(img=arrays))
         return [(text,float(score)) for text,score in zip(output.txts or [],output.scores)]
-    def read_metadata(self,page,index,debug_dir=None):
+    def read_metadata(self,page,index,debug_dir=None,full_precision=False):
         import split_experiments as app
         import batch_constraints as bc
         started=time.perf_counter();image=None
@@ -117,10 +117,13 @@ class SelectiveOCR:
         limit=int(self.spec.get('max_page_side',4200))
         if max(image.shape[:2])>limit:
             factor=limit/max(image.shape[:2]);image=cv2.resize(image,(round(image.shape[1]*factor),round(image.shape[0]*factor)),interpolation=cv2.INTER_AREA)
-        image=deskew(image);height=len(image);boxes=[]
+        image=deskew(image,full=full_precision);height=len(image);boxes=[]
         print('第'+str(index+1)+'页：定位标题和字段…',flush=True)
         def region(y0,y1):
-            output=self.base(image[y0:y1,:,::-1].copy())
+            original_limit=self.base.text_det.limit_side_len
+            self.base.text_det.limit_side_len=736 if full_precision else int(self.spec.get('detector_side_len',512))
+            try:output=self.base(image[y0:y1,:,::-1].copy())
+            finally:self.base.text_det.limit_side_len=original_limit
             if not output.txts:return
             for coords,text,score in zip(output.boxes,output.txts,output.scores):
                 coords=coords.copy();coords[:,1]+=y0
@@ -163,7 +166,8 @@ class SelectiveOCR:
         for kind in order:
             value,note,mapped=decide(kind,observations[kind],policy)
             raw_obs=observations[kind][-1]
-            if not value or raw_obs['score']<.9 or len({o['value'] for o in mapped})>1:
+            agree=(kind!='date' and value and len({o['value'] for o in mapped})==1 and len({o['source'] for o in mapped})>=2)
+            if not agree and (not value or raw_obs['score']<.9 or len({o['value'] for o in mapped})>1):
                 extra.append(cells[kind][1]);extra_order.append(kind)
         for kind,(text,score) in zip(extra_order,self._recognize(extra)):observations[kind].append({'text':text,'score':score,'source':'cell-clean'})
         values={};notes=[];audit={}
@@ -174,6 +178,9 @@ class SelectiveOCR:
         raw=lambda kind:observations[kind][0]['text'] if observations[kind] else ''
         meta=app.PageMeta(index,title or '未知',car,app.display_time(date[:4],date[4:6],date[6:]) if date else '',date,place,'','',note=';'.join(notes),vehicle_raw=raw('vehicle'),location_ocr_raw=raw('place'),time_ocr_raw=raw('date'))
         bc.assess(meta,policy);app.refresh_filename(meta)
+        if not full_precision and (not title or meta.quality_status=='待核对') and (title or any(observations.values())):
+            print('第'+str(index+1)+'页快速定位未确定，使用完整精度复核…',flush=True)
+            return self.read_metadata(page,index,debug_dir,full_precision=True)
         if debug_dir is not None:
             debug_dir=Path(debug_dir);debug_dir.mkdir(parents=True,exist_ok=True)
             for kind,(raw_image,clean,rect) in cells.items():Image.fromarray(raw_image).save(debug_dir/f'page-{index+1:04d}-{kind}-cell.png')
