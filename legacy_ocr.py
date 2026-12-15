@@ -38,6 +38,7 @@ class LegacyOCR:
             except subprocess.TimeoutExpired:pass
     def ocr(self,arr,cls=True,det=True):
         image=Image.fromarray(arr)
+        if all(v==(255,255) for v in image.convert('RGB').getextrema()):return [[]]
         if not det:image=ImageOps.expand(image,border=25,fill='white')
         stream=io.BytesIO();image.save(stream,format='PNG')
         request=json.dumps({'image_base64':base64.b64encode(stream.getvalue()).decode('ascii')})+'\n'
