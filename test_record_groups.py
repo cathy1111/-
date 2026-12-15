@@ -95,7 +95,7 @@ class GroupTests(unittest.TestCase):
             example=app.outlines.read_source(csv)[0]
             with patch.object(app,'active_outline',return_value=example):
                 plan=self.plan(pdf,[self.meta(0)]);plan['catalog_signature']=rg.catalog_signature(example);self.approve(plan)
-                self.assertTrue(plan['groups'][0]['filename'].startswith('示例'))
+                self.assertTrue(plan['groups'][0]['example']);self.assertFalse(plan['groups'][0]['filename'].startswith('示例'))
             csv.write_text('大纲序号,科目名称\n9.1,加速性能试验记录表\n',encoding='utf-8-sig');real=app.outlines.read_source(csv)[0]
             with patch.object(app,'active_outline',return_value=real):
                 self.assertTrue(rg.refresh_catalog(plan));self.assertFalse(plan['groups'][0]['confirmed']);self.approve(plan)
