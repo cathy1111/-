@@ -9,7 +9,7 @@ from rapidocr import RapidOCR,OCRVersion
 from rapidocr.ch_ppocr_rec import TextRecInput
 from field_cell_reader import deskew,grids,value_cell,LABELS
 ROOT=Path(__file__).resolve().parent
-SHAPES=['官宫宜宣定宦空','厅斤后厂万庁','北水业此','河何佰','场埸','淖绰','阳杨阴']
+SHAPES=['藏葳臧蔵','南甫','山汕','官宫宜宣定宦空','厅斤后厂万庁','北水业此','河何佰','场埸','淖绰','阳杨阴']
 
 def weighted_distance(a,b):
     row=list(range(len(b)+1))
@@ -135,6 +135,11 @@ class SelectiveOCR:
         titles=[text.replace(' ','') for box,text,score in boxes if app.TITLE_HINT_RE.search(text.replace(' ',''))]
         title=titles[0] if titles else ''
         observed=lambda kind:any(pattern.search(app.compact_text(text)) for box,text,score in boxes for pattern in [LABELS[kind]])
+        if (not title or not all(observed(kind) for kind in LABELS)):
+            region(int(height*.29),int(height*.65))
+            if not title:
+                titles=[text.replace(' ','') for box,text,score in boxes if app.TITLE_HINT_RE.search(text.replace(' ',''))]
+                title=titles[0] if titles else ''
         if title and not all(observed(kind) for kind in LABELS):region(int(height*.75),height)
         hm,vm=grids(image);observations={kind:[] for kind in LABELS};cells={};raw_images=[];order=[]
         for kind,pattern in LABELS.items():
@@ -173,6 +178,14 @@ class SelectiveOCR:
             if not agree and (not value or raw_obs['score']<.9 or len({o['value'] for o in mapped})>1):
                 extra.append(cells[kind][1]);extra_order.append(kind)
         for kind,(text,score) in zip(extra_order,self._recognize(extra)):observations[kind].append({'text':text,'score':score,'source':'cell-clean'})
+        gray_images=[];gray_order=[]
+        from PIL import ImageOps,ImageEnhance
+        for kind in order:
+            value,_,_=decide(kind,observations[kind],policy)
+            if not value:
+                gray=ImageOps.autocontrast(Image.fromarray(cells[kind][0]).convert('L'))
+                gray_images.append(np.array(ImageEnhance.Contrast(gray).enhance(1.5).convert('RGB')));gray_order.append(kind)
+        for kind,(text,score) in zip(gray_order,self._recognize(gray_images)):observations[kind].append({'text':text,'score':score,'source':'cell-gray'})
         values={};notes=[];audit={}
         for kind in LABELS:
             values[kind],note,mapped=decide(kind,observations[kind],policy);audit[kind]={'chosen':values[kind],'reason':note,'observations':observations[kind],'mapped':mapped}
