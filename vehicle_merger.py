@@ -36,6 +36,10 @@ def read_vehicle(page,index,engine,debug=None):
             return engine.ocr(arr,cls=cls,det=det)
     values,note=improve_fields(page,boxes,{'vehicle':raw},Adapter(),debug,index,kinds=['vehicle'],family_ok=True)
     vehicle=canonical('vehicle',values.get('vehicle',''),bc.load(),family_ok=True)
+    if hasattr(engine,'read_metadata') and (not family_of(vehicle) or '证据不足' in note or '冲突' in note):
+        full=engine.read_metadata(page,index,debug)
+        if family_of(full.vehicle):vehicle=full.vehicle;note='困难页复用完整字段定位取得车号；日期地点不参与车辆分组'
+    elif not hasattr(engine,'read_metadata') and ('证据不足' in note or '冲突' in note):vehicle='' 
     header=any(app.VEHICLE_LABEL.search(app.compact_text(b.text)) or app.DATE_LABEL.search(app.compact_text(b.text)) or app.PLACE_LABEL.search(app.compact_text(b.text)) or app.TITLE_HINT_RE.search(app.compact_text(b.text)) for b in boxes)
     meta=app.PageMeta(index,'','','','','','','',vehicle_raw=raw,note=note)
     meta.vehicle=vehicle;meta.quality_status='车辆分类通过' if family_of(vehicle) else ('待核对' if header else '续页信息缺失')
