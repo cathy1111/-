@@ -46,7 +46,7 @@ def canonical(kind,text,policy,family_ok=False):
     if kind=='date':return bc.date(app.normalized_date_value(text),policy)[0]
     if kind=='vehicle':
         parsed=app.parse_vehicle_value(text)
-        if family_ok and parsed in 'ABCDEF' and parsed:return parsed
+        if family_ok and re.fullmatch(r'[A-F](?:[0-9OIL]{2,6})?',parsed):return parsed[:1]+parsed[1:].replace('O','0').replace('I','1').replace('L','1')
         return bc.vehicle(parsed,policy)[0]
     from location_catalog import resolve,load
     text=resolve(text,load())[0];value=bc.place(text,policy)[0]
