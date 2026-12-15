@@ -27,6 +27,7 @@ class DesktopApp:
         ttk.Button(buttons,text='生成示例资料',command=lambda:self.run('demo')).pack(side='left',padx=4)
         ttk.Button(buttons,text='车号/地点范围',command=self.constraints).pack(side='left',padx=4)
         ttk.Button(buttons,text='打开输出目录',command=self.open_out).pack(side='left',padx=4)
+        ttk.Button(buttons,text='按车辆合并',command=self.vehicles).pack(side='left',padx=4)
         ttk.Button(buttons,text='科目别名',command=self.aliases).pack(side='left',padx=4)
         ttk.Button(buttons,text='质量报告',command=self.quality).pack(side='left',padx=4)
         ttk.Label(frame,text='自动续页规则：四项首页信息均缺失的连续页，合并到前一份完整记录；不要求手动确认。',wraplength=890).pack(anchor='w',pady=(12,0))
@@ -50,6 +51,10 @@ class DesktopApp:
         try:self.path.set(json.loads((ROOT/'desktop_state.json').read_text(encoding='utf-8')).get('pdf',''))
         except (OSError,ValueError):pass
         root.after(100,self.poll)
+    def vehicles(self):
+        if self.busy:messagebox.showinfo('正在处理','请先暂停并结束当前任务。');return
+        exe=Path(worker_interpreter());windowed=exe.with_name('pythonw.exe') if os.name=='nt' else exe
+        subprocess.Popen([str(windowed if windowed.exists() else exe),str(ROOT/'vehicle_splitter_app.py')],cwd=str(ROOT))
     def aliases(self):
         if self.busy:messagebox.showinfo('正在处理','请暂停并结束当前任务后维护科目别名。');return
         from subject_aliases import show_editor
