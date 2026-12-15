@@ -36,8 +36,14 @@ class LiveExporter:
             self.flush()
         self.pending.append(meta);self.status()
     def status(self,error=''):
-        atomic_json(self.work/'live-export-status.json',{'complete':self.complete,'recognized_pages':self.seen+1,'exported_pdfs':len(self.paths),
-            'export_seconds':round(self.export_seconds,2),'pending_pages':[m.page_index+1 for m in self.pending],'files':[str(p) for p in self.paths],'error':error,'updated':time.time()})
+        # OPTIONAL_PROGRESS_NONFATAL
+        try:
+            atomic_json(self.work/'live-export-status.json',{'complete':self.complete,'recognized_pages':self.seen+1,'exported_pdfs':len(self.paths),
+                'export_seconds':round(self.export_seconds,2),'pending_pages':[m.page_index+1 for m in self.pending],'files':[str(p) for p in self.paths],'error':error,'updated':time.time()})
+        except OSError as exc:
+            if not getattr(self,'_progress_warning',False):
+                print('Progress status temporarily unavailable; PDF export continues: '+str(exc),flush=True)
+                self._progress_warning=True
     def flush(self):
         if not self.pending:return
         started=time.perf_counter()
