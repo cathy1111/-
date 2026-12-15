@@ -14,7 +14,7 @@ def hash_file(path):
 def encode(value):return json.dumps(value,ensure_ascii=False,sort_keys=True,separators=(',',':')).encode('utf-8')
 
 def identity(pdf,ratio,root):
-    root=Path(root);files=['page_reuse.py','live_export.py','parallel_scan.py','selective_engine.json','selective_ocr.py','field_cell_reader.py','batch_constraints.json','batch_constraints.py','scan_checkpoint.py','split_experiments.py','legacy_ocr.py','field_rules.json','locations.csv','location_catalog.py','recognition_aliases.py','vehicle_aliases.csv','legacy_engine.json']
+    root=Path(root);files=['handwriting_retry.py','vehicle_merger.py','page_reuse.py','live_export.py','parallel_scan.py','selective_engine.json','selective_ocr.py','field_cell_reader.py','batch_constraints.json','batch_constraints.py','scan_checkpoint.py','split_experiments.py','legacy_ocr.py','field_rules.json','locations.csv','location_catalog.py','recognition_aliases.py','vehicle_aliases.csv','legacy_engine.json']
     selective=root/'selective_engine.json'
     if selective.is_file():files += list(json.loads(selective.read_text(encoding='utf-8'))['models'].values())
     config=root/'legacy_engine.json'
