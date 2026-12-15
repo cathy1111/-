@@ -21,6 +21,9 @@ class ConstraintTests(unittest.TestCase):
         self.assertEqual(bc.place('河北宫厅',self.p)[0],'河北官厅')
         self.assertEqual(bc.place('湖北省襄阳市',self.p)[0],'湖北襄阳')
         self.assertEqual(bc.place('南昌市',self.p)[0],'南昌')
+        from location_catalog import resolve,load
+        self.assertEqual(resolve('河水·定厅',load())[0],'河北官厅')
+        self.assertEqual(resolve('河北·官厅',load())[0],'河北官厅')
         for raw in ['包头617靶场','南冒','佰业E厅','业安万']:self.assertEqual(bc.place(raw,self.p)[0],'')
     def test_date_range_optional_and_never_invents_date(self):
         self.assertEqual(bc.date('20260702',self.p)[0],'20260702')
