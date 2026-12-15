@@ -1,7 +1,7 @@
 name: Windows10 PP-OCRv5 offline place-check portable
 on:
   push:
-    branches: [feature/live-export]
+    branches: [feature/performance-quality]
   workflow_dispatch:
 permissions:
   contents: write
@@ -15,7 +15,7 @@ jobs:
     env:
       PYTHONUTF8: '1'
       PYTHONIOENCODING: utf-8
-      RELEASE_TAG: v1.6.12-win10-trial-${{ github.run_id }}-${{ github.run_attempt }}
+      RELEASE_TAG: v1.6.13-win10-trial-${{ github.run_id }}-${{ github.run_attempt }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -90,5 +90,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create $env:RELEASE_TAG dist/TrialRecords-Win10-x64-Portable.zip dist/SHA256SUMS-Win10.txt --target '${{ github.sha }}' --prerelease --title 'V1.6.12 bounded parallel OCR - Windows10' --notes-file packaging/LIVE_EXPORT_GUIDE.md
+          gh release create $env:RELEASE_TAG dist/TrialRecords-Win10-x64-Portable.zip dist/SHA256SUMS-Win10.txt --target '${{ github.sha }}' --prerelease --title 'V1.6.13 bounded parallel OCR - Windows10' --notes-file packaging/PERFORMANCE_QUALITY_GUIDE.md
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
