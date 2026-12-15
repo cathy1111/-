@@ -2,7 +2,7 @@
 def inherit_continuations(metas):
     import split_experiments as app
     head=None;previous=None;by_page={}
-    fields=('experiment','vehicle','time_raw','time_code','location_raw')
+    fields=('experiment','vehicle','time_raw','time_code','location_raw','quality_status','vehicle_candidates','place_candidates')
     for meta in metas:
         title=app.compact_text(meta.experiment)
         has_title=bool(app.TITLE_HINT_RE.search(title))
@@ -10,7 +10,7 @@ def inherit_continuations(metas):
         has_date=bool(app.normalized_date_value(meta.time_code))
         has_place=bool(app.parse_place_value(meta.location_raw))
         complete=has_title and has_car and has_date and has_place
-        empty=not any([has_title,has_car,has_date,has_place])
+        empty=not any([has_title,has_car,has_date,has_place]) and not (meta.vehicle_raw or meta.location_ocr_raw or meta.quality_status=='待核对')
         saved=getattr(meta,'continuation_head',-1)
         # A saved continuation is explicitly linked to its own preceding record, never across a page gap.
         if saved>=0 and saved<meta.page_index:
