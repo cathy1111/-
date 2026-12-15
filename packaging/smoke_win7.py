@@ -9,6 +9,11 @@ app=Path(sys.argv[1]).resolve()
 assert Path(sys.prefix).resolve()==app/'runtime'
 assert sys.version_info[:2]==(3,8)
 import fitz,numpy,PIL,tkinter
+import batch_constraints as constraints
+policy=constraints.load();assert policy['enabled'] and len(policy['vehicles'])==36 and len(policy['places'])==7
+assert constraints.vehicle('R204',policy)[0]=='' and constraints.vehicle('A04',policy)[0]=='A204'
+assert constraints.place('南昌',policy)[0]=='南昌' and constraints.place('巴彦淖尔',policy)[0]=='巴彦淖尔'
+print('BUNDLED_CANDIDATE_POLICY_36_CARS_7_PLACES: PASS',flush=True)
 for module in [fitz,numpy,PIL]:assert str(Path(module.__file__).resolve()).startswith(str(app/'runtime'))
 from desktop_app import DesktopApp
 from outline_manager import OutlineManager
@@ -22,7 +27,7 @@ args=argparse.Namespace(input=str(folder/'mixed_vehicle_records_scan.pdf'),out=s
 try:
     cmd_preview(args)
     with (app/'out/preview.csv').open(encoding='utf-8-sig') as f:rows=list(csv.DictReader(f))
-    assert [r['车号'] for r in rows]==['A204','B101','C301','D401','E202','F601'],rows
+    assert [r['车号'] for r in rows]==['A204','B201','C201','D201','E202','F201'],rows
     assert [r['大纲序号'] for r in rows]==[f'{n}.3' for n in range(1,7)],rows
     assert all(r['时间码']=='20260723' and r['试验地点']=='河北官厅' for r in rows),rows
     cmd_split(args);assert len(list((app/'out').rglob('*.pdf')))==6
