@@ -194,7 +194,9 @@ class SelectiveOCR:
         car,date,place=values['vehicle'],values['date'],values['place']
         raw=lambda kind:observations[kind][0]['text'] if observations[kind] else ''
         meta=app.PageMeta(index,title or '未知',car,app.display_time(date[:4],date[4:6],date[6:]) if date else '',date,place,'','',note=';'.join(notes),vehicle_raw=raw('vehicle'),location_ocr_raw=raw('place'),time_ocr_raw=raw('date'))
-        bc.assess(meta,policy);app.refresh_filename(meta)
+        bc.assess(meta,policy)
+        if not all([car,date,place]) and any(observed(kind) for kind in LABELS):meta.quality_status='待核对'
+        app.refresh_filename(meta)
         if not full_precision and (not title or meta.quality_status=='待核对') and (title or any(observations.values())):
             print('第'+str(index+1)+'页快速定位未确定，使用完整精度复核…',flush=True)
             return self.read_metadata(page,index,debug_dir,full_precision=True)
