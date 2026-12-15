@@ -25,6 +25,7 @@ class DesktopApp:
         self.outline_button=ttk.Button(buttons,text='① 管理车辆大纲',command=self.outlines);self.outline_button.pack(side='left',padx=4)
         self.group_button=ttk.Button(buttons,text='可选高级分组',command=self.groups)
         ttk.Button(buttons,text='生成示例资料',command=lambda:self.run('demo')).pack(side='left',padx=4)
+        ttk.Button(buttons,text='车号/地点范围',command=self.constraints).pack(side='left',padx=4)
         ttk.Button(buttons,text='打开输出目录',command=self.open_out).pack(side='left',padx=4)
         ttk.Label(frame,text='自动续页规则：四项首页信息均缺失的连续页，合并到前一份完整记录；不要求手动确认。',wraplength=890).pack(anchor='w',pady=(12,0))
         ttk.Label(frame,text='② 选择原始记录PDF（自动识别单页及连续续页）').pack(anchor='w',pady=(22,5))
@@ -44,6 +45,28 @@ class DesktopApp:
         try:self.path.set(json.loads((ROOT/'desktop_state.json').read_text(encoding='utf-8')).get('pdf',''))
         except (OSError,ValueError):pass
         root.after(100,self.poll)
+    def constraints(self):
+        if self.busy:messagebox.showinfo('正在处理','请等待任务结束后修改范围。');return
+        from batch_constraints import load,validate
+        from record_groups import atomic_json
+        path=ROOT/'batch_constraints.json';fallback=ROOT/'batch_constraints.defaults.json'
+        data=load(path if path.exists() else fallback)
+        window=tk.Toplevel(self.root);window.title('批次车号与地点候选范围');window.geometry('720x610')
+        enabled=tk.BooleanVar(value=data.get('enabled',True));ttk.Checkbutton(window,text='启用候选范围校验；不确定结果放入待核对目录',variable=enabled).pack(anchor='w',padx=12,pady=8)
+        ttk.Label(window,text='完整车号（逗号或换行分隔）').pack(anchor='w',padx=12)
+        cars=tk.Text(window,height=6);cars.pack(fill='x',padx=12);cars.insert('1.0',', '.join(data.get('vehicles',[])))
+        ttk.Label(window,text='试验地点（每行一个，可自行增加）').pack(anchor='w',padx=12,pady=(8,0))
+        places=tk.Text(window,height=8);places.pack(fill='both',expand=True,padx=12);places.insert('1.0','\n'.join(data.get('places',[])))
+        dates={}
+        for key,label in [('date_min','最早日期 YYYYMMDD（可留空）'),('date_max','最晚日期 YYYYMMDD（可留空）')]:
+            row=ttk.Frame(window);row.pack(fill='x',padx=12,pady=4);ttk.Label(row,text=label,width=35).pack(side='left');value=tk.StringVar(value=data.get(key,''));ttk.Entry(row,textvariable=value).pack(side='left');dates[key]=value
+        def save():
+            import re
+            try:
+                result=validate({'enabled':enabled.get(),'vehicles':re.split(r'[，,;；\s]+',cars.get('1.0','end')),'places':re.split(r'[，,;；\n]+',places.get('1.0','end')),**{k:v.get() for k,v in dates.items()}})
+                atomic_json(path,result);window.destroy();self.status.set('候选范围已保存；点击③重新识别即可应用到本批记录。')
+            except Exception as exc:messagebox.showerror('不能保存',str(exc),parent=window)
+        ttk.Button(window,text='保存范围',command=save).pack(pady=10)
     def open_file(self,path):
         if os.name=='nt':os.startfile(str(path))
         else:subprocess.Popen(['xdg-open',str(path)])
