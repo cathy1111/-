@@ -1,7 +1,7 @@
 name: Windows10 PP-OCRv5 offline place-check portable
 on:
   push:
-    branches: [feature/fast-metadata-update]
+    branches: [feature/batch-speedup]
   workflow_dispatch:
 permissions:
   contents: write
@@ -15,7 +15,7 @@ jobs:
     env:
       PYTHONUTF8: '1'
       PYTHONIOENCODING: utf-8
-      RELEASE_TAG: v1.6.10-win10-trial-${{ github.run_id }}-${{ github.run_attempt }}
+      RELEASE_TAG: v1.6.11-win10-trial-${{ github.run_id }}-${{ github.run_attempt }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -64,6 +64,8 @@ jobs:
             if ($LASTEXITCODE -ne 0) { throw 'Metadata cell model execution failed' }
             & $python packaging/smoke_win10.py $target
             if ($LASTEXITCODE -ne 0) { throw 'Modern offline six-car OCR test failed' }
+            & $python packaging/smoke_parallel.py $target
+            if ($LASTEXITCODE -ne 0) { throw 'Bounded parallel export test failed' }
             & $python packaging/smoke_record_groups.py $target
             if ($LASTEXITCODE -ne 0) { throw 'Modern multipage OCR test failed' }
           } finally {
@@ -88,5 +90,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create $env:RELEASE_TAG dist/TrialRecords-Win10-x64-Portable.zip dist/SHA256SUMS-Win10.txt --target '${{ github.sha }}' --prerelease --title 'V1.6.10 metadata-cell recognition update to V1.6.9' --notes-file packaging/FAST_UPDATE_GUIDE.md
+          gh release create $env:RELEASE_TAG dist/TrialRecords-Win10-x64-Portable.zip dist/SHA256SUMS-Win10.txt --target '${{ github.sha }}' --prerelease --title 'V1.6.11 bounded parallel OCR - Windows10' --notes-file packaging/SPEED_GUIDE.md
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
