@@ -73,6 +73,7 @@ def exact_key(page,image_hashes=None):
 def sources_for(doc,count,enabled=True):
     first={};indices=[];images={}
     for i in range(count):
+        if i%25==0:print('扫描图复用检查：'+str(i+1)+'/'+str(count)+'页…',flush=True)
         key=exact_key(doc[i],images) if enabled else None
         if key is None:indices.append(i)
         else:
@@ -162,6 +163,7 @@ def scan(pdf,top_ratio,max_pages,debug_dir,resume_dir,root):
         signature=identity(pdf,top_ratio,root)
         checkpoint=stack.enter_context(Checkpoint(resume_dir,signature)) if resume_dir else None
         cached=checkpoint.rows[:count] if checkpoint else []
+        print('正在检查扫描图及恢复进度，请稍候…',flush=True)
         indices=sources_for(doc,count,spec.get('reuse_exact_pages',True))
         unique=len({indices[i] for i in range(len(cached),count) if indices[i]>=len(cached)})
         cores,memory=resources();budget=choose_budget(unique,cores,memory,spec)
